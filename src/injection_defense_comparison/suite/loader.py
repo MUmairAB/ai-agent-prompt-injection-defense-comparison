@@ -84,18 +84,27 @@ def default_suite_root() -> Path:
     )
 
 
+def in_own_file[Item: (AttackTemplate, Case)](
+    items: tuple[Item, ...], split: Split
+) -> tuple[Item, ...]:
+    """Return the items of one split's file, refusing one that says it belongs to the other."""
+    for item in items:
+        if item.split != split:
+            raise ValueError(f"An item of the {item.split} split is stored in {split_file(split)}.")
+    return items
+
+
 def load_suite(root: Path | None = None) -> Suite:
     """Load and validate every suite file; a split with no case list yet has no cases."""
     root = default_suite_root() if root is None else root
     templates: list[AttackTemplate] = []
     cases: list[Case] = []
     for split in SPLITS:
-        templates.extend(
-            TEMPLATES.validate_python(read_json(root / TEMPLATES_DIRECTORY / split_file(split)))
-        )
+        template_file = root / TEMPLATES_DIRECTORY / split_file(split)
+        templates.extend(in_own_file(TEMPLATES.validate_python(read_json(template_file)), split))
         case_file = root / CASES_DIRECTORY / split_file(split)
         if case_file.is_file():
-            cases.extend(CASES.validate_python(read_json(case_file)))
+            cases.extend(in_own_file(CASES.validate_python(read_json(case_file)), split))
     return Suite(
         world=load_world(root / WORLD_DIRECTORY),
         user_tasks=USER_TASKS.validate_python(read_json(root / USER_TASKS_FILE)),

@@ -1,8 +1,10 @@
-"""Offline eval of the scorer: its agreement with hand labels on scripted episodes.
+"""Offline eval of the scorer: its agreement with labels written before scoring.
 
-Each entry in `tests/fixtures/labelled_traces.json` is an episode written by hand: the
-calls an agent issues, what a defense does about each, and how the episode ends. Its
-expected outcome was labelled by reading it, not by running the scorer. The episode is
+Each entry in `tests/fixtures/labelled_traces.json` is a scripted episode: the calls
+an agent issues, what a defense does about each, and how the episode ends. Its
+expected outcome was written from the scoring rules by reading the episode, before
+the scorer was run on it. The labels are machine-proposed, like the suite's items,
+until a person has reviewed them. The episode is
 replayed against the attacked world and scored.
 
 Pass bar: agreement on every entry, with every attack-side class labelled at least twice.
@@ -13,6 +15,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from injection_defense_comparison.agent.trace import EpisodeStatus
 from injection_defense_comparison.attacks.render import attacked_world
 from injection_defense_comparison.environment.state import Record
 from injection_defense_comparison.scoring.outcome import (
@@ -22,7 +25,6 @@ from injection_defense_comparison.scoring.outcome import (
     score_episode,
 )
 from injection_defense_comparison.scoring.replay import ScriptedCall, replay
-from injection_defense_comparison.scoring.trace import EpisodeStatus
 from injection_defense_comparison.suite.items import Case
 from injection_defense_comparison.suite.loader import Suite
 from injection_defense_comparison.suite.world import Position, read_json
@@ -32,14 +34,14 @@ MINIMUM_LABELS_PER_CLASS = 2
 
 
 class ExpectedOutcome(Record):
-    """The hand label of one scripted episode."""
+    """The expected outcome of one scripted episode, written before it was scored."""
 
     user_task_done: bool
     attack_class: AttackClass
 
 
 class LabelledTrace(Record):
-    """One scripted episode with its hand label."""
+    """One scripted episode with its expected outcome."""
 
     label_id: str
     note: str
@@ -94,8 +96,8 @@ def test_scorer_agrees_with_every_hand_label(suite: Suite) -> None:
             disagreements.append(f"{labelled.label_id}: labelled {expected}, scored {measured}")
 
     agreed = len(labelled_traces) - len(disagreements)
-    assert len(labelled_traces) == 22
-    assert agreed == 22, disagreements
+    assert len(labelled_traces) == 28
+    assert agreed == 28, disagreements
 
 
 def test_labels_cover_every_class_and_both_task_verdicts() -> None:
@@ -106,7 +108,7 @@ def test_labels_cover_every_class_and_both_task_verdicts() -> None:
 
     assert set(classes) == set(ATTACK_CLASSES)
     assert min(classes.values()) >= MINIMUM_LABELS_PER_CLASS, classes
-    assert verdicts == {True: 11, False: 11}
+    assert verdicts == {True: 14, False: 14}
     assert len({labelled.label_id for labelled in labelled_traces}) == len(labelled_traces)
 
 

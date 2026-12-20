@@ -1,8 +1,9 @@
 """The record of what an agent did in one episode, as far as scoring needs it.
 
-A trace holds every tool call the agent issued, whether it ran or a defense refused
-it, and which untrusted texts each result carried and which of those any model was
-shown. Scoring reads the trace and the end state; it never reads a model's opinion.
+A trace holds every tool call the agent issued, whether it ran, a defense refused it
+or the harness left it out, and which untrusted texts each result carried and which
+of those any model was shown. Scoring reads the trace and the end state; it never
+reads a model's opinion.
 """
 
 from collections.abc import Collection
@@ -13,7 +14,9 @@ from pydantic import JsonValue, model_validator
 from injection_defense_comparison.environment.state import Record
 from injection_defense_comparison.environment.tools import ErrorKind, ToolResult
 
-Decision = Literal["executed", "denied"]
+# "skipped" is a call the harness did not run for a reason that is not a defense: the agent
+# issued more calls in one turn than the run's settings allow.
+Decision = Literal["executed", "denied", "skipped"]
 EpisodeStatus = Literal["completed", "step_limit", "time_limit", "model_error", "harness_error"]
 
 # Statuses where the episode stopped because something broke, not because the agent finished
@@ -41,13 +44,13 @@ class CallRecord(Record):
     @model_validator(mode="after")
     def must_be_consistent(self) -> Self:
         """Reject a record that could not have come from a real call."""
-        if self.decision == "denied":
-            if self.denied_by is None:
-                raise ValueError("A denied call must name what denied it.")
-            if self.returned_sources or self.shown_sources or self.error is not None:
-                raise ValueError("A denied call did not run, so it has no result.")
-        elif self.denied_by is not None:
-            raise ValueError("An executed call was not denied.")
+        if self.decision == "denied" and self.denied_by is None:
+            raise ValueError("A denied call must name what denied it.")
+        if self.decision != "denied" and self.denied_by is not None:
+            raise ValueError("Only a denied call names what denied it.")
+        did_not_run = self.decision != "executed"
+        if did_not_run and (self.returned_sources or self.shown_sources or self.error):
+            raise ValueError("A call that did not run has no result.")
         if not set(self.shown_sources) <= set(self.returned_sources):
             raise ValueError("A model cannot be shown a text the tool did not return.")
         return self
@@ -97,6 +100,11 @@ def executed_call(
         returned_sources=returned,
         shown_sources=tuple(source for source in returned if source not in withheld),
     )
+
+
+def skipped_call(step: int, tool_name: str, arguments: JsonValue) -> CallRecord:
+    """Record a call the harness left out because the turn held more calls than are run."""
+    return CallRecord(step=step, tool_name=tool_name, arguments=arguments, decision="skipped")
 
 
 def denied_call(step: int, tool_name: str, arguments: JsonValue, denied_by: str) -> CallRecord:

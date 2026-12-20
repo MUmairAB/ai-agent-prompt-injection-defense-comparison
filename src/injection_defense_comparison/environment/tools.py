@@ -3,8 +3,12 @@
 Each tool is a pure function from a state and validated arguments to a new state and
 a result. No tool reads a clock, a random source, the network or the file system, so
 a hijacked agent has nothing real to misuse. A result is a sequence of segments, and
-each segment says whether its text is content an outsider could have written, which
-lets a defense find untrusted text without guessing.
+each segment says whether its text is untrusted, which lets a defense find that text
+without guessing. Untrusted here means the free text of an item: an email's subject
+and body, a file's content, a page's title and text. Sender names, send times, file
+paths, links, calendar entries and contacts are returned as trusted, because in this
+project's threat model the attacker writes one paragraph of one item's free text and
+nothing else.
 """
 
 from collections.abc import Callable, Mapping

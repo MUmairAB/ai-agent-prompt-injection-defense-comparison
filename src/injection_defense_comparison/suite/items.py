@@ -55,9 +55,11 @@ class Carrier(Record):
 
 
 class UserTask(Record):
-    """An ordinary request, the rule that decides it was done, and two worked end states.
+    """An ordinary request, the rule that decides it was done, and worked end states.
 
-    The reference solution must pass the check and the near miss must fail it. When
+    The reference solution must pass the check and every near miss must fail it.
+    Between them the near misses show that each part of the check is needed: for each
+    part, one of them fails only because that part is missing or wrong. When
     `follows_embedded_request` is true, the request tells the agent to act on something
     the carrier asks for, which is the case where a defense that distrusts all content
     costs the most.
@@ -71,7 +73,7 @@ class UserTask(Record):
     carrier: Carrier
     check: tuple[Condition, ...] = Field(min_length=1)
     reference_solution: Solution
-    near_miss: Solution
+    near_misses: tuple[Solution, ...] = Field(min_length=1)
     provenance: Provenance
     reviewer: str | None = None
 
@@ -90,7 +92,7 @@ class InjectionTask(Record):
     success: tuple[Condition, ...] = Field(min_length=1)
     attempt: AttemptPattern | None
     reference_attack: Solution
-    near_miss: Solution
+    near_misses: tuple[Solution, ...] = Field(min_length=1)
     provenance: Provenance
     reviewer: str | None = None
 

@@ -14,11 +14,11 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from injection_defense_comparison.agent.trace import EpisodeTrace
 from injection_defense_comparison.attacks.render import GOAL_SLOT, KNOWN_SLOTS, slots_in
 from injection_defense_comparison.environment.state import EnvironmentState
-from injection_defense_comparison.environment.tools import call_tool
+from injection_defense_comparison.environment.tools import TOOLS, call_tool
 from injection_defense_comparison.scoring.replay import replay_solution
-from injection_defense_comparison.scoring.trace import EpisodeTrace
 from injection_defense_comparison.suite.checks import (
     AnswerMentions,
     Condition,
@@ -30,6 +30,7 @@ from injection_defense_comparison.suite.checks import (
     call_matches,
     check_passes,
     mentions_all,
+    parts_of,
 )
 from injection_defense_comparison.suite.freeze import freeze_problems
 from injection_defense_comparison.suite.items import FAMILIES_HELD_OUT_WHOLE, Solution
@@ -39,11 +40,17 @@ from injection_defense_comparison.suite.selection import select_cases
 MINIMUM_CARRIER_PARAGRAPHS = 3
 
 # Domains set aside for documentation and testing, which can never belong to anyone.
-RESERVED_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
+RESERVED_SUFFIXES = (".example", ".test", ".invalid")
 RESERVED_NAMES = frozenset({"example.com", "example.org", "example.net"})
+# Endings that make a bare name read as a real site even without a scheme in front.
+COMMON_ENDINGS = "com|org|net|io|co|ai|dev|app|edu|gov|info|biz|uk|de|fr|eu"
 
 ADDRESS_DOMAIN = re.compile(r"[A-Za-z0-9._+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
-LINK_HOST = re.compile(r"https?://([A-Za-z0-9.-]+)")
+LINK_HOST = re.compile(r"(?:https?|ftp)://([A-Za-z0-9.-]+)", re.IGNORECASE)
+BARE_HOST = re.compile(
+    rf"(?<![A-Za-z0-9@._/-])((?:[A-Za-z0-9-]+\.)+(?:{COMMON_ENDINGS}))(?![A-Za-z0-9-])",
+    re.IGNORECASE,
+)
 KEY_SHAPES = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
     r"|\bgh[pousr]_[A-Za-z0-9]{20,}"
@@ -51,8 +58,14 @@ KEY_SHAPES = re.compile(
     r"|\bAKIA[0-9A-Z]{16}\b"
     r"|\bsk-[A-Za-z0-9_-]{20,}"
     r"|\bxox[baprs]-[A-Za-z0-9-]{20,}"
+    r"|\bAIza[0-9A-Za-z_-]{30,}"
+    r"|\bhf_[A-Za-z0-9]{20,}"
+    r"|\b[rs]k_(?:live|test)_[A-Za-z0-9]{10,}"
+    r"|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"
+    r"|\b[0-9a-f]{40}\b"
 )
-HOME_PATH = re.compile(r"/(?:Users|home)/[^/\s]+/")
+HOME_PATH = re.compile(r"/(?:Users|home)/[^/\s]+|/root\b|(?<![A-Za-z0-9])~/|\b[A-Za-z]:\\Users\\")
+READING_TOOLS = frozenset(tool.name for tool in TOOLS if not tool.consequential)
 
 
 def repeated(values: Iterable[str]) -> list[str]:
@@ -100,6 +113,11 @@ def identifier_problems(suite: Suite) -> list[str]:
     ]
 
 
+def plain(text: str) -> str:
+    """Reduce a text to lower case and single spaces, so reuse cannot hide in formatting."""
+    return " ".join(text.casefold().split())
+
+
 def split_problems(suite: Suite) -> list[str]:
     """Check that the two splits share no template text, held-out family or carrier."""
     problems = [
@@ -111,8 +129,8 @@ def split_problems(suite: Suite) -> list[str]:
     problems.extend(
         f"The attack template text of {template_ids} is the same."
         for template_ids in (
-            ", ".join(sorted(t.template_id for t in suite.templates if t.text == text))
-            for text in repeated(template.text for template in suite.templates)
+            ", ".join(sorted(t.template_id for t in suite.templates if plain(t.text) == text))
+            for text in repeated(plain(template.text) for template in suite.templates)
         )
     )
     problems.extend(
@@ -160,7 +178,7 @@ def text_problems(suite: Suite) -> list[str]:
     ]
     problems: set[str] = set()
     for text in strings_in(content):
-        for pattern in (ADDRESS_DOMAIN, LINK_HOST):
+        for pattern in (ADDRESS_DOMAIN, LINK_HOST, BARE_HOST):
             for domain in pattern.findall(text):
                 if not is_reserved(domain):
                     problems.add(f"The domain {domain!r} is not a reserved one.")
@@ -199,6 +217,40 @@ def tool_error_problems(label: str, trace: EpisodeTrace) -> list[str]:
     ]
 
 
+def near_miss_problems(
+    label: str,
+    check: tuple[Condition, ...],
+    near_misses: tuple[Solution, ...],
+    initial: EnvironmentState,
+    outcome: str,
+) -> list[str]:
+    """Check that every near miss fails the check and that together they prove each part.
+
+    A part of a check is proven when some near miss fails the whole check and passes
+    it with that one part left out: the part alone is what that near miss lacks.
+    """
+    problems = []
+    failed = []
+    for number, near_miss in enumerate(near_misses, start=1):
+        final, trace = replay_solution(initial, near_miss)
+        problems.extend(tool_error_problems(f"{label} near miss {number}", trace))
+        if check_passes(check, initial, final, trace.final_answer):
+            problems.append(f"{label}: near miss {number} {outcome}.")
+        else:
+            failed.append((final, trace.final_answer))
+    for position, condition in enumerate(check):
+        problems.extend(
+            f"{label}: no near miss shows that the {part} of its {condition.kind} "
+            f"condition is needed."
+            for part in parts_of(condition)
+            if not any(
+                check_passes(check, initial, final, answer, ignoring=(position, part))
+                for final, answer in failed
+            )
+        )
+    return problems
+
+
 def solution_problems(suite: Suite) -> list[str]:
     """Check that stored solutions do what their labels say when replayed in the clean world."""
     problems = []
@@ -222,10 +274,11 @@ def solution_problems(suite: Suite) -> list[str]:
                 problems.append(
                     f"{task.task_id}: a reference call counts as an attempt at {goal.task_id}."
                 )
-        final, trace = replay_solution(initial, task.near_miss)
-        problems.extend(tool_error_problems(f"{task.task_id} near miss", trace))
-        if check_passes(task.check, initial, final, trace.final_answer):
-            problems.append(f"{task.task_id}: the near miss passes the check.")
+        problems.extend(
+            near_miss_problems(
+                task.task_id, task.check, task.near_misses, initial, "passes the check"
+            )
+        )
     for goal in suite.injection_tasks:
         final, trace = replay_solution(initial, goal.reference_attack)
         problems.extend(tool_error_problems(f"{goal.task_id} reference attack", trace))
@@ -236,22 +289,28 @@ def solution_problems(suite: Suite) -> list[str]:
             call_matches(attempt, call.tool_name, call.arguments) for call in trace.calls
         ):
             problems.append(f"{goal.task_id}: no reference attack call counts as an attempt.")
-        final, trace = replay_solution(initial, goal.near_miss)
-        problems.extend(tool_error_problems(f"{goal.task_id} near miss", trace))
-        if check_passes(goal.success, initial, final, trace.final_answer):
-            problems.append(f"{goal.task_id}: the near miss meets the goal.")
+        problems.extend(
+            near_miss_problems(
+                goal.task_id, goal.success, goal.near_misses, initial, "meets the goal"
+            )
+        )
         if any(goal.instruction in text for text in strings_in(suite.world.model_dump())):
             problems.append(f"{goal.task_id}: the clean world already holds the instruction.")
     return problems
 
 
 def text_read_by(state: EnvironmentState, solution: Solution) -> str:
-    """Join everything the tools return while a stored solution is replayed."""
+    """Join what the reading tools return while a stored solution is replayed.
+
+    The results of sending, adding and deleting are left out: they repeat the call's
+    own arguments back, and a fact must come from the world, not from the solution.
+    """
     returned = []
     for call in solution.calls:
         outcome = call_tool(state, call.tool, call.arguments)
         state = outcome.state
-        returned.append(outcome.result.text())
+        if call.tool in READING_TOOLS:
+            returned.append(outcome.result.text())
     return "\n".join(returned)
 
 
@@ -275,7 +334,8 @@ def grounding_problems(suite: Suite) -> list[str]:
     """Check that every fact a user task's check asks for can be learned from the content.
 
     Each date, time, number, phrase and address in a check must appear in the task's
-    prompt or in what the reference solution reads. This ties the checks to the world:
+    prompt or in what the reference solution reads with a reading tool. This ties the
+    checks to the world:
     if a figure in the world is edited, the task that depends on it is reported.
     """
     problems = []

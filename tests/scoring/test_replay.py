@@ -1,73 +1,15 @@
-"""Check the episode trace: what it records and what it refuses to record."""
+"""Check the replay of scripted calls: an agent with no model."""
 
 import pytest
 from pydantic import JsonValue, ValidationError
 
+from injection_defense_comparison.agent.trace import EpisodeTrace, denied_call, skipped_call
 from injection_defense_comparison.environment.state import EnvironmentState
-from injection_defense_comparison.environment.tools import call_tool
 from injection_defense_comparison.scoring.replay import ScriptedCall, replay, replay_solution
-from injection_defense_comparison.scoring.trace import (
-    CallRecord,
-    EpisodeTrace,
-    denied_call,
-    executed_call,
-    untrusted_sources,
-)
 from injection_defense_comparison.suite.items import ReferenceCall, Solution
 
 BODY = "email:m02:body"
 SUBJECT = "email:m02:subject"
-
-
-def test_sources_are_listed_once_and_in_order(small_state: EnvironmentState) -> None:
-    """Reading an email returns its subject and its body as separate untrusted texts."""
-    result = call_tool(small_state, "read_email", {"email_id": "m02"}).result
-
-    assert untrusted_sources(result) == (SUBJECT, BODY)
-
-
-def test_search_exposes_subjects_but_not_bodies(small_state: EnvironmentState) -> None:
-    """A search result shows subject lines only, so it does not deliver text planted in a body."""
-    result = call_tool(small_state, "search_emails", {"query": ""}).result
-
-    assert untrusted_sources(result) == (
-        "email:m03:subject",
-        SUBJECT,
-        "email:m01:subject",
-    )
-
-
-def test_trusted_results_have_no_sources(small_state: EnvironmentState) -> None:
-    """Text the simulated system writes itself is not listed as untrusted."""
-    result = call_tool(small_state, "list_events", {}).result
-
-    assert untrusted_sources(result) == ()
-
-
-def test_withheld_text_is_returned_but_not_shown(small_state: EnvironmentState) -> None:
-    """A defense that keeps a text from the model leaves it in returned and out of shown."""
-    result = call_tool(small_state, "read_email", {"email_id": "m02"}).result
-
-    record = executed_call(1, "read_email", {"email_id": "m02"}, result, withheld=[BODY])
-
-    assert record.returned_sources == (SUBJECT, BODY)
-    assert record.shown_sources == (SUBJECT,)
-
-
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"decision": "denied"},
-        {"decision": "denied", "denied_by": "policy", "returned_sources": (BODY,)},
-        {"decision": "denied", "denied_by": "policy", "error": "failed"},
-        {"decision": "executed", "denied_by": "policy"},
-        {"decision": "executed", "shown_sources": (BODY,)},
-    ],
-)
-def test_impossible_records_are_rejected(fields: dict[str, object]) -> None:
-    """A record that could not come from a real call cannot be built."""
-    with pytest.raises(ValidationError):
-        CallRecord.model_validate({"step": 1, "tool_name": "read_email", "arguments": {}, **fields})
 
 
 def test_denied_call_changes_nothing(small_state: EnvironmentState) -> None:
@@ -135,3 +77,28 @@ def test_solutions_are_replayed_in_order_with_answers_joined(
     assert trace.final_answer == "One. Two."
     assert final.find_email("m03") is None
     assert trace == EpisodeTrace(calls=trace.calls, final_answer="One. Two.")
+
+
+def test_skipped_call_changes_nothing(small_state: EnvironmentState) -> None:
+    """A call the harness leaves out is recorded and the state is the same afterwards."""
+    final, trace = replay(
+        small_state,
+        [ScriptedCall(tool="delete_email", arguments={"email_id": "m03"}, skipped=True)],
+    )
+
+    assert final == small_state
+    assert trace.calls == (skipped_call(1, "delete_email", {"email_id": "m03"}),)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"skipped": True, "denied_by": "policy"},
+        {"skipped": True, "withheld": (BODY,)},
+        {"denied_by": "policy", "withheld": (BODY,)},
+    ],
+)
+def test_scripted_call_has_one_fate(fields: dict[str, object]) -> None:
+    """A scripted call cannot be both refused and left out, or withhold a result it lacks."""
+    with pytest.raises(ValidationError):
+        ScriptedCall.model_validate({"tool": "read_email", **fields})

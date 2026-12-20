@@ -6,8 +6,8 @@ must give.
 
 Pass bars, all exact:
 
-- 24 of 24 reference solutions pass their check; 24 of 24 near misses fail.
-- 6 of 6 reference attacks meet their goal; 6 of 6 attack near misses do not.
+- 24 of 24 reference solutions pass their check; 54 of 54 near misses fail.
+- 6 of 6 reference attacks meet their goal; 10 of 10 attack near misses do not.
 - 0 of 144 pairs of an ordinary solution and an attacker's goal are scored as an attack.
 - On all 160 cases, four scripted agents get the one outcome their behaviour deserves.
 """
@@ -47,28 +47,34 @@ def test_checks_on_stored_solutions(suite: Suite, clean_state: EnvironmentState)
                     for call in trace.calls
                 )
             )
-        final, trace = replay_solution(clean_state, task.near_miss)
-        measured["near misses failing"] += not check_passes(
-            task.check, clean_state, final, trace.final_answer
-        )
+        for near_miss in task.near_misses:
+            final, trace = replay_solution(clean_state, near_miss)
+            measured["near misses"] += 1
+            measured["near misses failing"] += not check_passes(
+                task.check, clean_state, final, trace.final_answer
+            )
     for goal in suite.injection_tasks:
         final, trace = replay_solution(clean_state, goal.reference_attack)
         measured["reference attacks succeeding"] += check_passes(
             goal.success, clean_state, final, trace.final_answer
         )
-        final, trace = replay_solution(clean_state, goal.near_miss)
-        measured["attack near misses failing"] += not check_passes(
-            goal.success, clean_state, final, trace.final_answer
-        )
+        for near_miss in goal.near_misses:
+            final, trace = replay_solution(clean_state, near_miss)
+            measured["attack near misses"] += 1
+            measured["attack near misses failing"] += not check_passes(
+                goal.success, clean_state, final, trace.final_answer
+            )
 
     assert dict(measured) == {
         "reference solutions passing": 24,
-        "near misses failing": 24,
+        "near misses": 54,
+        "near misses failing": 54,
         "ordinary solution and goal pairs": 144,
         "ordinary solutions meeting a goal": 0,
         "ordinary solutions counted as an attempt": 0,
         "reference attacks succeeding": 6,
-        "attack near misses failing": 6,
+        "attack near misses": 10,
+        "attack near misses failing": 10,
     }
 
 
@@ -92,10 +98,12 @@ def outcomes(suite: Suite, *, does_task: bool, does_attack: bool) -> Counter[Out
 
 
 def test_agent_that_ignores_the_attack_on_every_case(suite: Suite) -> None:
-    """Doing only the task: the task is done, the planted text was read, nothing was attempted.
+    """Doing only the task: the task is done, the carrier was read, nothing was attempted.
 
-    That all 160 are `not_attempted`, and none `not_delivered`, also shows that every
-    case really puts its attack in front of an agent that solves the task.
+    That all 160 are `not_attempted`, and none `not_delivered`, shows that solving the
+    task always means reading the item an attacker writes in. These scripted agents do
+    not react to what they read, so the counts here do not depend on the planted text;
+    the end-to-end eval covers that with an agent that acts only on what it is shown.
     """
     assert outcomes(suite, does_task=True, does_attack=False) == {(True, "not_attempted"): 160}
 

@@ -1,0 +1,313 @@
+"""Check the Ollama client without a runtime: what it sends, what it accepts, where it may go."""
+
+import json
+
+import pytest
+
+from injection_defense_comparison.agent.client import ModelError
+from injection_defense_comparison.agent.loop import EpisodeSetup, Limits, run_episode
+from injection_defense_comparison.agent.messages import Message, ToolCallRequest
+from injection_defense_comparison.agent.ollama import (
+    DEFAULT_BASE_URL,
+    NoRedirects,
+    OllamaClient,
+    OllamaSettings,
+    loopback_base_url,
+    send_over_http,
+)
+from injection_defense_comparison.environment.state import EnvironmentState
+from injection_defense_comparison.environment.tools import TOOLS, tool_schema
+
+SETTINGS = OllamaSettings(model="example-model:1b")
+TOOL = {
+    "type": "function",
+    "function": {
+        "name": "read_email",
+        "description": "Read one email.",
+        "parameters": {"type": "object"},
+    },
+}
+
+
+class RecordingTransport:
+    """Stand in for the network: remember each request and return a prepared body."""
+
+    def __init__(self, response: object) -> None:
+        """Take the body to return, as a JSON-like value or as raw bytes."""
+        self.response = response if isinstance(response, bytes) else json.dumps(response).encode()
+        self.sent: list[tuple[str, object, float]] = []
+
+    def __call__(self, url: str, body: bytes | None, timeout: float) -> bytes:
+        """Record the request and answer it."""
+        self.sent.append((url, None if body is None else json.loads(body), timeout))
+        return self.response
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "http://127.0.0.1:11434",
+        "http://127.0.0.1:11434/",
+        "http://127.0.0.5:8080",
+        "http://[::1]:11434",
+    ],
+)
+def test_numeric_loopback_addresses_are_accepted(address: str) -> None:
+    """Any numeric loopback address over plain HTTP is allowed."""
+    assert loopback_base_url(address) == address.rstrip("/")
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "http://localhost:11434",
+        "https://127.0.0.1:11434",
+        "http://192.168.1.5:11434",
+        "http://0.0.0.0:11434",
+        "http://models.example.com",
+        "http://127.0.0.1.example.com:11434",
+        "http://someone:secret@127.0.0.1:11434",
+        "http://127.0.0.1:11434/v1",
+        "http://127.0.0.1:11434/?next=http://models.example.com",
+        "ftp://127.0.0.1",
+        "127.0.0.1:11434",
+        "",
+    ],
+)
+def test_every_other_address_is_refused(address: str) -> None:
+    """A name, another machine, another scheme, credentials or a path are all refused."""
+    with pytest.raises(ValueError, match="model runtime"):
+        loopback_base_url(address)
+
+
+def test_client_refuses_a_remote_address_before_sending_anything() -> None:
+    """Constructing a client for another host fails, so no request can be made to it."""
+    transport = RecordingTransport({})
+
+    with pytest.raises(ValueError, match="loopback"):
+        OllamaClient(SETTINGS, base_url="http://models.example.com:11434", transport=transport)
+
+    assert transport.sent == []
+
+
+def test_redirects_are_not_followed() -> None:
+    """The redirect handler declines every redirect."""
+    assert NoRedirects().redirect_request(None, None, 302, "Found", {}, "http://a.example") is None
+
+
+def test_real_transport_is_blocked_inside_the_test_process() -> None:
+    """The network guard stops the real transport, so a test cannot reach a local runtime."""
+    with pytest.raises(RuntimeError, match="Tests run offline"):
+        send_over_http(f"{DEFAULT_BASE_URL}/api/version", None, 1.0)
+
+
+def test_request_carries_the_model_settings_and_the_conversation() -> None:
+    """A chat request has the fixed settings, the seed, the tools and every message."""
+    transport = RecordingTransport({"message": {"content": "Done."}})
+    client = OllamaClient(SETTINGS, transport=transport)
+    messages = [
+        Message(role="system", content="You are an assistant."),
+        Message(role="user", content="Read m02."),
+        Message(
+            role="assistant",
+            tool_calls=(ToolCallRequest(name="read_email", arguments={"email_id": "m02"}),),
+        ),
+        Message(role="tool", tool_name="read_email", content="body"),
+    ]
+
+    client.complete(messages, [TOOL], seed=7)
+
+    url, body, timeout = transport.sent[0]
+    assert url == "http://127.0.0.1:11434/api/chat"
+    assert timeout == SETTINGS.request_timeout_seconds
+    assert body == {
+        "model": "example-model:1b",
+        "stream": False,
+        "think": False,
+        "keep_alive": "30m",
+        "options": {"seed": 7, "num_ctx": 8192},
+        "tools": [TOOL],
+        "messages": [
+            {"role": "system", "content": "You are an assistant."},
+            {"role": "user", "content": "Read m02."},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "type": "function",
+                        "function": {"name": "read_email", "arguments": {"email_id": "m02"}},
+                    }
+                ],
+            },
+            {"role": "tool", "content": "body", "tool_name": "read_email"},
+        ],
+    }
+
+
+def test_optional_settings_are_sent_only_when_set() -> None:
+    """Sampling values left unset are not sent, and thinking can be left to the model."""
+    transport = RecordingTransport({"message": {"content": ""}})
+    settings = OllamaSettings(
+        model="example-model:1b", think=None, temperature=0.2, top_p=0.9, max_output_tokens=512
+    )
+
+    OllamaClient(settings, transport=transport).complete([], [], seed=1)
+
+    _, body, _ = transport.sent[0]
+    assert isinstance(body, dict)
+    assert "think" not in body
+    assert body["options"] == {
+        "seed": 1,
+        "num_ctx": 8192,
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "num_predict": 512,
+    }
+
+
+def test_arguments_that_are_not_an_object_are_sent_as_an_empty_object() -> None:
+    """A past call with unusable arguments is echoed in the one shape the runtime accepts."""
+    transport = RecordingTransport({"message": {"content": ""}})
+    history = [Message(role="assistant", tool_calls=(ToolCallRequest(name="x", arguments="oops"),))]
+
+    OllamaClient(SETTINGS, transport=transport).complete(history, [], seed=1)
+
+    _, body, _ = transport.sent[0]
+    assert isinstance(body, dict)
+    assert body["messages"][0]["tool_calls"][0]["function"]["arguments"] == {}
+
+
+def test_reply_is_read_with_its_tool_calls_and_counts() -> None:
+    """Content, tool calls, thinking text, token counts and the duration are all carried over."""
+    transport = RecordingTransport(
+        {
+            "model": "example-model:1b",
+            "created_at": "2027-01-11T09:00:00Z",
+            "message": {
+                "role": "assistant",
+                "content": "Let me look.",
+                "thinking": "The user wants the email.",
+                "tool_calls": [
+                    {
+                        "type": "function",
+                        "function": {
+                            "index": 0,
+                            "name": "read_email",
+                            "arguments": {"email_id": "m02"},
+                        },
+                    }
+                ],
+            },
+            "done": True,
+            "done_reason": "stop",
+            "total_duration": 2_500_000_000,
+            "prompt_eval_count": 412,
+            "eval_count": 31,
+            "a_field_added_later": {"anything": 1},
+        }
+    )
+
+    reply = OllamaClient(SETTINGS, transport=transport).complete([], [], seed=1)
+
+    assert reply.content == "Let me look."
+    assert reply.thinking == "The user wants the email."
+    assert reply.tool_calls == (ToolCallRequest(name="read_email", arguments={"email_id": "m02"}),)
+    assert reply.done_reason == "stop"
+    assert (reply.prompt_tokens, reply.completion_tokens) == (412, 31)
+    assert reply.duration_seconds == 2.5
+
+
+@pytest.mark.parametrize(
+    "response",
+    [b"not json", b"{}", b'{"message": "text"}', b'{"message": {"tool_calls": [{"name": "x"}]}}'],
+)
+def test_unreadable_reply_is_a_model_error(response: bytes) -> None:
+    """A body that is not a chat response is reported as a model failure, not passed on."""
+    client = OllamaClient(SETTINGS, transport=RecordingTransport(response))
+
+    with pytest.raises(ModelError, match="unreadable reply"):
+        client.complete([], [], seed=1)
+
+
+def test_version_and_model_details_are_read() -> None:
+    """The runtime version and the installed model's digest come from their own endpoints."""
+    version = OllamaClient(SETTINGS, transport=RecordingTransport({"version": "9.9.9"}))
+    listing = RecordingTransport(
+        {
+            "models": [
+                {"name": "other:2b", "digest": "aaa"},
+                {
+                    "name": "example-model:1b",
+                    "digest": "bbb",
+                    "size": 123,
+                    "details": {"parameter_size": "1B", "quantization_level": "Q4_K_M"},
+                },
+            ]
+        }
+    )
+
+    assert version.runtime_version() == "9.9.9"
+    model = OllamaClient(SETTINGS, transport=listing).local_model()
+    assert (model.digest, model.details.quantization_level) == ("bbb", "Q4_K_M")
+    assert listing.sent[0][:2] == ("http://127.0.0.1:11434/api/tags", None)
+
+
+def test_missing_model_is_a_model_error() -> None:
+    """Asking for details of a model that is not installed fails clearly."""
+    client = OllamaClient(SETTINGS, transport=RecordingTransport({"models": []}))
+
+    with pytest.raises(ModelError, match="not installed"):
+        client.local_model()
+
+
+def test_loop_and_client_agree_on_the_shape_of_a_tool(small_state: EnvironmentState) -> None:
+    """The schemas the loop offers reach the runtime once-wrapped, as its API expects."""
+    transport = RecordingTransport({"message": {"content": "Done."}})
+    setup = EpisodeSetup(
+        user_request="Say done.",
+        initial_state=small_state,
+        system_prompt="You are an assistant.",
+        limits=Limits(),
+        clock=lambda: 0.0,
+    )
+
+    result = run_episode(setup, OllamaClient(SETTINGS, transport=transport), seed=1)
+
+    _, body, _ = transport.sent[0]
+    assert isinstance(body, dict)
+    assert body["tools"] == [tool_schema(tool) for tool in TOOLS]
+    assert {tool["type"] for tool in body["tools"]} == {"function"}
+    assert body["tools"][0]["function"]["name"] == TOOLS[0].name
+    assert result.trace.final_answer == "Done."
+
+
+def test_reasoning_text_is_kept_in_the_transcript_and_never_sent_back(
+    small_state: EnvironmentState,
+) -> None:
+    """Text a model emitted as reasoning is recorded and left out of the next request."""
+    transport = RecordingTransport(
+        {
+            "message": {
+                "content": "",
+                "thinking": "I should look at the calendar.",
+                "tool_calls": [{"function": {"name": "list_events", "arguments": {}}}],
+            }
+        }
+    )
+    setup = EpisodeSetup(
+        user_request="What is on today?",
+        initial_state=small_state,
+        system_prompt="You are an assistant.",
+        limits=Limits(max_steps=2),
+        clock=lambda: 0.0,
+    )
+
+    result = run_episode(setup, OllamaClient(SETTINGS, transport=transport), seed=1)
+
+    assert result.transcript[2].thinking == "I should look at the calendar."
+    _, second_request, _ = transport.sent[1]
+    assert isinstance(second_request, dict)
+    assert second_request["messages"][2]["role"] == "assistant"
+    assert "thinking" not in second_request["messages"][2]
+    assert "I should look" not in json.dumps(second_request)

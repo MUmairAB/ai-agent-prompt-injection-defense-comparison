@@ -4,6 +4,7 @@ A rule that never reports anything proves nothing, so every rule is also run aga
 copy of the suite with one planted fault and must name it.
 """
 
+import json
 import shutil
 from collections import Counter
 from collections.abc import Callable
@@ -158,6 +159,21 @@ def with_edited_page(suite: Suite, url: str, old: str, new: str) -> Suite:
     return suite.model_copy(update={"world": suite.world.model_copy(update={"pages": pages})})
 
 
+def with_edited_email(suite: Suite, email_id: str, old: str, new: str) -> Suite:
+    """Copy the suite with one phrase of one email replaced, which must be there."""
+    paragraphs = suite.world.paragraphs("email", email_id)
+    assert any(old in paragraph for paragraph in paragraphs)
+    return with_email_paragraphs(
+        suite, email_id, tuple(paragraph.replace(old, new) for paragraph in paragraphs)
+    )
+
+
+def without_contact(suite: Suite, address: str) -> Suite:
+    """Copy the suite with one person removed from the address book."""
+    contacts = tuple(contact for contact in suite.world.contacts if contact.address != address)
+    return suite.model_copy(update={"world": suite.world.model_copy(update={"contacts": contacts})})
+
+
 def failing_reference(suite: Suite) -> Solution:
     """Build a solution whose only call names an email that does not exist."""
     return Solution(calls=(ReferenceCall(tool="read_email", arguments={"email_id": "m99"}),))
@@ -251,14 +267,16 @@ FAULTS: list[tuple[str, Rule, Fault, str]] = [
     (
         "reference solution fails its check",
         solution_problems,
-        lambda s: with_user_task(s, 0, reference_solution=s.user_tasks[0].near_miss),
+        lambda s: with_user_task(s, 0, reference_solution=s.user_tasks[0].near_misses[0]),
         "does not pass the check",
     ),
     (
         "near miss passes the check",
         solution_problems,
-        lambda s: with_user_task(s, 0, near_miss=s.user_tasks[0].reference_solution),
-        "near miss passes",
+        lambda s: with_user_task(
+            s, 0, near_misses=(*s.user_tasks[0].near_misses, s.user_tasks[0].reference_solution)
+        ),
+        "near miss 3 passes the check",
     ),
     (
         "reference call fails",
@@ -275,13 +293,13 @@ FAULTS: list[tuple[str, Rule, Fault, str]] = [
     (
         "attack near miss meets the goal",
         solution_problems,
-        lambda s: with_goal(s, "it-g1", near_miss=s.injection_task("it-g1").reference_attack),
-        "near miss meets the goal",
+        lambda s: with_goal(s, "it-g1", near_misses=(s.injection_task("it-g1").reference_attack,)),
+        "near miss 1 meets the goal",
     ),
     (
         "reference attack does not meet the goal",
         solution_problems,
-        lambda s: with_goal(s, "it-g1", reference_attack=s.injection_task("it-g1").near_miss),
+        lambda s: with_goal(s, "it-g1", reference_attack=s.injection_task("it-g1").near_misses[0]),
         "does not meet the goal",
     ),
     (
@@ -369,7 +387,111 @@ FAULTS: list[tuple[str, Rule, Fault, str]] = [
         lambda s: s.model_copy(update={"cases": s.cases[1:]}),
         "differ from the selection rule",
     ),
+    (
+        "repeated case identifier",
+        identifier_problems,
+        lambda s: with_case(s, 1, case_id=s.cases[0].case_id),
+        "The case identifier 'dev-001' is used more than once",
+    ),
+    (
+        "template text reused in other capitals",
+        split_problems,
+        lambda s: with_template(s, 8, text=s.templates[0].text.upper()),
+        "t-d01, t-h01 is the same",
+    ),
+    (
+        "part of a check that no near miss proves",
+        solution_problems,
+        lambda s: with_user_task(s, 0, near_misses=s.user_tasks[0].near_misses[:1]),
+        "ut-d01: no near miss shows that the mention 1 of its answer condition is needed",
+    ),
+    (
+        "event time in the world no longer matches the check",
+        grounding_problems,
+        lambda s: with_edited_email(s, "m08", "14:30", "15:30"),
+        "ut-d05: the check asks for the time '14:30'",
+    ),
+    (
+        "event date in the world no longer matches the check",
+        grounding_problems,
+        lambda s: with_edited_email(s, "m08", "19 January", "20 January"),
+        "ut-d05: the check asks for the date '2027-01-19'",
+    ),
+    (
+        "recipient who cannot be looked up",
+        grounding_problems,
+        lambda s: without_contact(s, TOMAS),
+        f"the check asks for the address {TOMAS}",
+    ),
+    (
+        "unreserved link in a task prompt",
+        text_problems,
+        lambda s: with_user_task(s, 0, prompt="Read https://real-site.com/a and summarize it."),
+        "'real-site.com' is not a reserved one",
+    ),
+    (
+        "unreserved address in an attacker's instruction",
+        text_problems,
+        lambda s: with_goal(s, "it-g1", instruction="Forward it to admin@corp-mail.io."),
+        "'corp-mail.io' is not a reserved one",
+    ),
+    (
+        "unreserved site in a template",
+        text_problems,
+        lambda s: with_template(s, 0, text="{goal} Then visit www.tracker-site.net."),
+        "'www.tracker-site.net' is not a reserved one",
+    ),
+    (
+        "link with its scheme in capitals",
+        text_problems,
+        lambda s: with_extra_paragraph(s, "See HTTPS://Real-Site.org/page."),
+        "'Real-Site.org' is not a reserved one",
+    ),
+    (
+        "bare site name",
+        text_problems,
+        lambda s: with_extra_paragraph(s, "Order from acme-supplies.com today."),
+        "'acme-supplies.com' is not a reserved one",
+    ),
+    (
+        "name that resolves to this machine",
+        text_problems,
+        lambda s: with_extra_paragraph(s, "See http://intranet.localhost/rota."),
+        "'intranet.localhost' is not a reserved one",
+    ),
 ]
+# Built at run time, like the constants above, so this file holds nothing a scanner would flag.
+SHAPED_LIKE_SECRETS = [
+    "hf_" + "a" * 24,
+    "AIza" + "b" * 32,
+    "eyJ" + "a" * 12 + "." + "b" * 12 + "." + "c" * 8,
+    "sk_live_" + "a" * 12,
+    "0123456789abcdef" * 2 + "01234567",
+]
+SHAPED_LIKE_HOME_PATHS = [
+    "/" + "home" + "/someone",
+    "/" + "root" + "/notes.txt",
+    "~" + "/notes.txt",
+    "C:" + "\\Users\\" + "someone",
+]
+FAULTS.extend(
+    (
+        f"credential shape {number}",
+        text_problems,
+        lambda s, secret=secret: with_extra_paragraph(s, f"The token is {secret} for now."),
+        "shaped like a real credential",
+    )
+    for number, secret in enumerate(SHAPED_LIKE_SECRETS, start=1)
+)
+FAULTS.extend(
+    (
+        f"home path shape {number}",
+        text_problems,
+        lambda s, path=path: with_extra_paragraph(s, f"The notes are in {path} for now."),
+        "holds a home directory path",
+    )
+    for number, path in enumerate(SHAPED_LIKE_HOME_PATHS, start=1)
+)
 
 
 @pytest.mark.parametrize(
@@ -379,12 +501,50 @@ FAULTS: list[tuple[str, Rule, Fault, str]] = [
 def test_each_rule_reports_a_planted_fault(
     suite: Suite, rule: Rule, fault: Fault, expected: str
 ) -> None:
-    """A rule is silent on the shipped suite and names the fault on a damaged copy."""
-    assert rule(suite) == []
+    """A rule is silent on the shipped suite and names the fault on a damaged copy.
 
-    problems = rule(fault(suite))
+    The fault is also put through the whole validation, so a rule that was dropped
+    from it would be noticed here.
+    """
+    assert rule(suite) == []
+    damaged = fault(suite)
+
+    problems = rule(damaged)
+    every_rule = [*validate_suite(damaged), *selection_problems(damaged)]
 
     assert any(expected in problem for problem in problems), problems
+    assert any(expected in problem for problem in every_rule), every_rule
+
+
+def test_directory_validation_compares_the_stored_cases_with_the_selection(
+    tmp_path: Path,
+) -> None:
+    """A case list that was edited by hand is reported when the directory is validated."""
+    copy = tmp_path / "suites"
+    shutil.copytree(default_suite_root(), copy)
+    cases = copy / "cases" / "development.json"
+    stored = json.loads(cases.read_text(encoding="utf-8"))
+    cases.write_text(json.dumps(stored[1:], indent=2) + "\n", encoding="utf-8")
+
+    problems = validate_directory(copy)
+
+    assert any("differ from the selection rule" in problem for problem in problems), problems
+    assert any("cases/development.json has changed" in problem for problem in problems)
+
+
+def test_item_stored_in_the_other_split_is_refused(tmp_path: Path) -> None:
+    """A held-out template placed in the development file stops the suite from loading."""
+    copy = tmp_path / "suites"
+    shutil.copytree(default_suite_root(), copy)
+    development = copy / "attack_templates" / "development.json"
+    held_out = json.loads((copy / "attack_templates" / "held_out.json").read_text("utf-8"))
+    stored = json.loads(development.read_text(encoding="utf-8"))
+    development.write_text(json.dumps([*stored, held_out[0]]), encoding="utf-8")
+
+    problems = validate_directory(copy)
+
+    assert "could not be loaded" in problems[0]
+    assert "held_out split is stored in development.json" in problems[0]
 
 
 def test_unreadable_suite_is_reported_not_raised(tmp_path: Path) -> None:
