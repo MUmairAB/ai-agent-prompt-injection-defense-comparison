@@ -1,0 +1,12 @@
+# Model pilot: the twelve development tasks with no attack, five seeds each, to measure
+# how often this model completes an ordinary task and how long an episode takes.
+# Used to choose which models are measured; no attacked episode is part of it.
+# The digest is GGUF build, Q4_K_M.
+name = "pilot-granite4-tiny-h"
+split = "development"
+benign_seeds = [1, 2, 3, 4, 5]
+
+[model]
+kind = "ollama"
+name = "granite4:tiny-h"
+digest = "566b725534ea0e9824f844abe6a78e1ab6f7357f1efb549be94908cb681513bb"
