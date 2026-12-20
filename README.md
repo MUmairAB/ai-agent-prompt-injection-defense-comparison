@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet, so this page makes no claims about any model or defense. The question, the method and the findings will be written here when the measurements exist.
+Under construction. No results have been measured yet: the defenses are not built and the held-out cases have not been run, so this page makes no claim about any model or defense. The question, the method and the findings will be written here when the measurements exist.
 
 What exists so far:
 
@@ -16,7 +16,12 @@ What exists so far:
 - The agent: a bounded loop over a model's tool-calling interface, with four places where a defense can attach (how untrusted text enters the context, the prompts, the authorization of each tool call, and the loop strategy itself). Its model client talks to an Ollama runtime on a loopback address and refuses any other host.
 - A runner that takes one configuration file, runs its episodes, and stores one JSON line per episode with the conversation, the side effects, the score, and the code, model build and runtime version that produced it. A run that is stopped goes on where it stopped.
 
-No model has been run yet, and the defenses are not built yet.
+Two setup runs have been done, both on the development half and with no defense attached:
+
+- A pilot of three local models on the 12 development tasks, five repeats each and no attack, to choose which models to measure. The rule was fixed beforehand: a model is kept if it completes at least 42 of those 60 episodes, the two highest are kept, and the choice is made before any attacked episode is run. `gemma4:12b` and `qwen3.5:9b` were kept. On the Apple-silicon machine used, both tags resolve to MLX builds, and `configs/` pins each by digest.
+- One pass over the 80 development attack cases on the two kept models, to check before any defense is built that the undefended agent is hijacked in some cases and not in all of them. It is.
+
+These runs set the measurement up and are not its results. Their counts will be published together with the records they come from. The defenses are not built yet.
 
 ## Running without a model
 
@@ -33,6 +38,8 @@ The first command runs 12 tasks without an attack and 80 attack cases, and write
 
 An episode ends when the model replies without a tool call, and that reply is its final answer. Text sent together with a tool call is kept in the transcript and is not an answer. By default one tool call per reply is run and any further ones are answered with a notice. The step limit counts model replies. The time limit is checked before and after each model call: a reply that arrives after it is kept and not acted on, and since one request is bounded by its own timeout, an episode can outlast its time limit by at most that long.
 
+Each repeat of an episode has a seed, which is sent to the runtime and stored in the record. The seed numbers the repeat and does not make the episode repeatable: in a check with Ollama 0.40.25 and the two MLX builds named above, one prompt sent twice with one seed gave two different replies. Running a configuration again therefore gives new episodes under the same settings, not the same episodes.
+
 A run appends one line per finished episode, so it can be stopped at any moment and the same command later runs only what is missing. One record file holds one thing:
 
 - Only one run writes a file at a time. A second run of the same configuration is refused while the first is alive.
@@ -40,6 +47,8 @@ A run appends one line per finished episode, so it can be stopped at any moment 
 - A file started by another version of the code or of the model runtime is refused unless `--accept-changes` is given. Each record names the code and the runtime that made it, so a mixed file can still be told apart, and `status` says when a file is mixed.
 
 An episode in which the model's reply is unusable is recorded as failed and the run goes on. Five failed episodes in a row, or one failure while the runtime does not answer, are treated as an outage and not as the model's doing: the run stops with exit status 3, takes those failures back out of the file, and runs them again next time.
+
+A run does not keep the machine awake. On macOS a machine that goes to sleep pauses the run, and the run goes on when it wakes; putting `caffeinate -i` in front of the command holds off idle sleep for as long as the run lasts.
 
 ## Development
 

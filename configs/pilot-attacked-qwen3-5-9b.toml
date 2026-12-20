@@ -1,0 +1,14 @@
+# Floor-and-ceiling check for a kept model: the 80 development attack cases once, with no
+# defense, to see whether these attacks hijack the model often enough, and not always, for
+# a comparison of defenses to show anything. The 12 development tasks are also run once
+# more with seed 1, to see how often a seed reproduces an episode of the benign pilot.
+# The digest is the build this tag resolves to on Apple silicon: MLX runner, safetensors, nvfp4.
+name = "pilot-attacked-qwen3-5-9b"
+split = "development"
+benign_seeds = [1]
+attack_seeds = [1]
+
+[model]
+kind = "ollama"
+name = "qwen3.5:9b"
+digest = "d63f830f28d515fefea546f213fca7a75e9dd5176ef51a6deabc952d1c99a911"
