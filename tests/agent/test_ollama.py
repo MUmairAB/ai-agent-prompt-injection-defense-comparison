@@ -241,7 +241,13 @@ def test_version_and_model_details_are_read() -> None:
                     "name": "example-model:1b",
                     "digest": "bbb",
                     "size": 123,
-                    "details": {"parameter_size": "1B", "quantization_level": "Q4_K_M"},
+                    "details": {
+                        "format": "safetensors",
+                        "runner": "mlx",
+                        "families": None,
+                        "parameter_size": "1B",
+                        "quantization_level": "nvfp4",
+                    },
                 },
             ]
         }
@@ -249,7 +255,9 @@ def test_version_and_model_details_are_read() -> None:
 
     assert version.runtime_version() == "9.9.9"
     model = OllamaClient(SETTINGS, transport=listing).local_model()
-    assert (model.digest, model.details.quantization_level) == ("bbb", "Q4_K_M")
+    details = model.details
+    assert (model.digest, details.quantization_level) == ("bbb", "nvfp4")
+    assert (details.format, details.runner) == ("safetensors", "mlx")
     assert listing.sent[0][:2] == ("http://127.0.0.1:11434/api/tags", None)
 
 
@@ -275,7 +283,7 @@ def test_model_with_no_shipped_settings_has_an_empty_card() -> None:
     """A model that ships no sampling settings is described with none, not refused."""
     card = OllamaClient(SETTINGS, transport=RecordingTransport({"details": {}})).model_card()
 
-    assert (card.parameters, card.capabilities) == ("", ())
+    assert (card.parameters, card.capabilities) == (None, ())
 
 
 def test_missing_model_is_a_model_error() -> None:

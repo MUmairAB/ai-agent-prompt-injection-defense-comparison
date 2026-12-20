@@ -95,7 +95,8 @@ class ModelIdentity(Record):
 
     `shipped_parameters` is the runtime's text of the sampling settings the model ships
     with. A setting the configuration leaves out is decided there, so a record needs
-    both to say how an answer was sampled.
+    both to say how an answer was sampled. `weight_format` and `runner` name the build:
+    one tag can be served from different builds on different machines.
     """
 
     kind: ModelKind
@@ -103,6 +104,8 @@ class ModelIdentity(Record):
     digest: str | None = None
     parameter_size: str | None = None
     quantization: str | None = None
+    weight_format: str | None = None
+    runner: str | None = None
     runtime_version: str | None = None
     shipped_parameters: str | None = None
     capabilities: tuple[str, ...] = ()

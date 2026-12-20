@@ -358,11 +358,19 @@ class RuntimeDouble:
         *,
         down: bool = False,
         capabilities: tuple[str, ...] = ("completion", "tools"),
+        listed_details: dict[str, str] | None = None,
+        described_details: dict[str, str] | None = None,
     ) -> None:
-        """Take the digest and the capabilities the runtime reports for the model."""
+        """Take what the runtime reports for the model in its list and its description."""
         self.digest = digest
         self.down = down
         self.capabilities = capabilities
+        self.listed_details = listed_details or {
+            "format": "gguf",
+            "parameter_size": "1B",
+            "quantization_level": "Q4_K_M",
+        }
+        self.described_details = described_details or {}
 
     def __call__(self, url: str, body: bytes | None, timeout: float) -> bytes:
         """Answer the three addresses a source asks before a run."""
@@ -373,14 +381,18 @@ class RuntimeDouble:
         if url.endswith("/api/show"):
             assert body is not None
             assert json.loads(body) == {"model": "example-model:1b"}
-            card = {"parameters": "temperature 1\ntop_k 20", "capabilities": self.capabilities}
+            card = {
+                "parameters": "temperature 1\ntop_k 20",
+                "capabilities": self.capabilities,
+                "details": self.described_details,
+            }
             return json.dumps(card).encode()
         listed = {
             "models": [
                 {
                     "name": "example-model:1b",
                     "digest": self.digest,
-                    "details": {"parameter_size": "1B", "quantization_level": "Q4_K_M"},
+                    "details": self.listed_details,
                 }
             ]
         }
@@ -400,10 +412,31 @@ def test_served_model_is_described_by_the_runtime() -> None:
         "digest": DIGEST,
         "parameter_size": "1B",
         "quantization": "Q4_K_M",
+        "weight_format": "gguf",
+        "runner": None,
         "runtime_version": "0.40.1",
         "shipped_parameters": "temperature 1\ntop_k 20",
         "capabilities": ("completion", "tools"),
     }
+
+
+def test_build_details_the_list_leaves_blank_come_from_the_description() -> None:
+    """A build whose list entry has blank details is still recorded with its quantization."""
+    runtime = RuntimeDouble(
+        DIGEST,
+        listed_details={"format": "safetensors", "parameter_size": "", "quantization_level": ""},
+        described_details={
+            "format": "safetensors",
+            "runner": "mlx",
+            "parameter_size": "9.7B",
+            "quantization_level": "nvfp4",
+        },
+    )
+
+    identity = OllamaSource(SERVED, transport=runtime).identity()
+
+    assert (identity.parameter_size, identity.quantization) == ("9.7B", "nvfp4")
+    assert (identity.weight_format, identity.runner) == ("safetensors", "mlx")
 
 
 def test_model_with_another_digest_is_refused() -> None:

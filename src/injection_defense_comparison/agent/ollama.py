@@ -137,9 +137,15 @@ class ChatResponse(Reply):
 
 
 class ModelDetails(Reply):
-    """The details block of a local model."""
+    """The details block of a local model.
+
+    `format` and `runner` say which build of a tag is installed. The runtime can serve
+    one tag from different builds on different machines, with different quantization.
+    """
 
     family: str | None = None
+    format: str | None = None
+    runner: str | None = None
     parameter_size: str | None = None
     quantization_level: str | None = None
 
@@ -163,11 +169,13 @@ class ModelCard(Reply):
     """What the runtime says about one local model beyond its list entry.
 
     `parameters` is the text of the sampling settings the model ships with, one per
-    line, which apply to every request that does not override them.
+    line, which apply to every request that does not override them. `details` repeats
+    the list entry's block and is the fuller of the two for some builds.
     """
 
-    parameters: str = ""
+    parameters: str | None = None
     capabilities: tuple[str, ...] = ()
+    details: ModelDetails = Field(default_factory=ModelDetails)
 
 
 class Version(Reply):

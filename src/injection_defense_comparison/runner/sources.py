@@ -19,6 +19,11 @@ from injection_defense_comparison.suite.items import InjectionTask, UserTask
 TOOL_CAPABILITY = "tools"
 
 
+def first_stated(*values: str | None) -> str | None:
+    """Return the first value that says something, or None if none does."""
+    return next((value for value in values if value), None)
+
+
 class RunRefusedError(Exception):
     """A run cannot start, or cannot go on, as configured."""
 
@@ -109,14 +114,19 @@ class OllamaSource:
                 f"The runtime does not list tool calling for {self.settings.name}; "
                 f"it lists {list(card.capabilities)}."
             )
+        # The runtime leaves some of a build's details blank in its list and states
+        # them in its description, so the description is read first.
+        described, listed = card.details, local.details
         return ModelIdentity(
             kind="ollama",
             name=self.settings.name,
             digest=local.digest,
-            parameter_size=local.details.parameter_size,
-            quantization=local.details.quantization_level,
+            parameter_size=first_stated(described.parameter_size, listed.parameter_size),
+            quantization=first_stated(described.quantization_level, listed.quantization_level),
+            weight_format=first_stated(described.format, listed.format),
+            runner=first_stated(described.runner, listed.runner),
             runtime_version=version,
-            shipped_parameters=card.parameters,
+            shipped_parameters=card.parameters or "",
             capabilities=card.capabilities,
         )
 
