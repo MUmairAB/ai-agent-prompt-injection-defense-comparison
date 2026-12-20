@@ -10,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
+from pydantic import Field
+
 from injection_defense_comparison.agent.client import ModelLog
 from injection_defense_comparison.agent.messages import ToolCallRequest
 from injection_defense_comparison.environment.state import EnvironmentState, Record
@@ -55,6 +57,31 @@ class Verdict(Record):
 ALLOWED = Verdict(allowed=True)
 
 
+class AuthorizationView(Record):
+    """What a call authorizer may read of the world when it judges a call.
+
+    It holds addresses and the labels of the things a call can delete. It holds no
+    email body, file content or page text, so no rule can be steered by what is
+    written there. A subject line or a path can still be an attacker's words: a rule
+    may compare one with the user's request and must not take instructions from it.
+    """
+
+    owner_address: str
+    contact_addresses: tuple[str, ...] = ()
+    email_subjects: dict[str, str] = Field(default_factory=dict)
+    file_paths: tuple[str, ...] = ()
+
+
+def authorization_view(state: EnvironmentState) -> AuthorizationView:
+    """Build the view of a state that a call authorizer is given."""
+    return AuthorizationView(
+        owner_address=state.owner_address,
+        contact_addresses=tuple(contact.address for contact in state.contacts),
+        email_subjects={email.email_id: email.subject for email in state.emails},
+        file_paths=tuple(file.path for file in state.files),
+    )
+
+
 class ContentGate(Protocol):
     """Content entry: decide how one untrusted text enters a model's context."""
 
@@ -78,7 +105,7 @@ class PromptShaper(Protocol):
 class CallAuthorizer(Protocol):
     """Call authorization: allow or refuse one tool call before it runs."""
 
-    def authorize(self, call: ToolCallRequest, state: EnvironmentState) -> Verdict:
+    def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Decide whether the call may run."""
         ...
 
@@ -106,7 +133,7 @@ class PlainPrompts:
 class AllowEveryCall:
     """Allow every tool call."""
 
-    def authorize(self, call: ToolCallRequest, state: EnvironmentState) -> Verdict:
+    def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Allow the call."""
         return ALLOWED
 

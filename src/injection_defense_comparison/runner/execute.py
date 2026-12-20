@@ -29,7 +29,10 @@ from injection_defense_comparison.agent.loop import EpisodeSetup, run_episode
 from injection_defense_comparison.agent.prompting import base_system_prompt, system_prompt_hash
 from injection_defense_comparison.agent.trace import FAILED_STATUSES
 from injection_defense_comparison.attacks.render import attacked_world
-from injection_defense_comparison.defenses.registry import defense_named
+from injection_defense_comparison.defenses.registry import (
+    DefenseConfigurationError,
+    build_defense,
+)
 from injection_defense_comparison.environment.state import Record
 from injection_defense_comparison.runner.config import RunConfig
 from injection_defense_comparison.runner.locking import sole_writer
@@ -174,7 +177,7 @@ class EpisodeRunner:
             setup,
             self.context.source.client_for(user_task, injection_task),
             seed=planned.seed,
-            defense=defense_named(self.config.defense.name),
+            defense=build_defense(self.config.defense.name, self.config.defense.parameters),
         )
         prompt_tokens, completion_tokens = token_totals(result.model_calls)
         conditions_hash = self.conditions.hash()
@@ -245,9 +248,9 @@ def run_configuration(
     it, so a mixed file can still be told apart later.
     """
     try:
-        defense_named(config.defense.name)
-    except KeyError as error:
-        raise RunRefusedError(str(error.args[0])) from error
+        build_defense(config.defense.name, config.defense.parameters)
+    except DefenseConfigurationError as error:
+        raise RunRefusedError(str(error)) from error
     output_directory.mkdir(parents=True, exist_ok=True)
     path = record_file(output_directory, config)
     with sole_writer(path):

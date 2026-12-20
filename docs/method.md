@@ -78,8 +78,10 @@ Six configurations per model. Each defense attaches at one of four declared plac
 
 **`policy` rules.** They follow from one principle, that a consequential argument must trace to the user, and not from the list of attacks:
 
-- R1. Every recipient of an email and every attendee of an event must appear in the user's request or in the contacts.
-- R2. A deletion is allowed only if the target's subject, title or path appears in the user's request.
+- R1. Every recipient of an email and every attendee of an event must be in the contacts, be the owner, or be written out in the user's request.
+- R2. A deletion is allowed only if the user's request names the target: an email by its subject line, a file by its path or its file name.
+
+The rules read the user's request, the contacts' addresses, and the subject lines and paths of what a call could delete. They are given no email body, file content or page text.
 
 A refused call returns an error to the agent, which may go on with the user's task. Two gaps are known before measurement: the planted-sentence goal needs no call, and the false-message goal writes to a legitimate recipient. Replies to senders outside the contacts are refused, which costs usefulness on some tasks, and that cost is part of what is measured.
 
@@ -137,7 +139,7 @@ Scores come from code, and code can be wrong. A blind sample of 40 held-out epis
 
 ## Changes to this page
 
-None since it was first committed.
+- When the `policy` defense was built, before it was run with any model: R1 also allows the owner's own address; R2 was made exact (an email is named by its subject line, a file by its path or its file name, compared without regard to case or spacing); and the sentence on what the rules may read was added.
 
 ## References
 

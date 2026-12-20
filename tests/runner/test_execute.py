@@ -230,10 +230,7 @@ def test_same_configuration_gives_the_same_records_twice(
         pytest.param(
             {"model": {"kind": "stand_in", "name": "obedient", "think": True}}, id="thinking"
         ),
-        pytest.param(
-            {"defense": {"name": "none", "parameters": {"threshold": 0.5}}},
-            id="defense-parameter",
-        ),
+        pytest.param({"defense": {"name": "policy"}}, id="defense"),
     ],
 )
 def test_records_made_under_other_conditions_are_refused(

@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet: the defenses are not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
+Under construction. No results have been measured yet: four of the five defenses are not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
 
 What exists so far:
 
@@ -21,7 +21,9 @@ Two setup runs have been done, both on the development half and with no defense 
 - A pilot of three local models on the 12 development tasks, five repeats each and no attack, to choose which models to measure. The rule was fixed beforehand: a model is kept if it does the task in at least 42 of those 60 episodes, the two highest are kept, and the choice is made before any of the three is run on an attack case. `gemma4:12b` and `qwen3.5:9b` were kept. On the Apple-silicon machine used, both tags resolve to MLX builds, and `configs/` pins each by digest.
 - One pass over the 80 development attack cases on the two kept models, to check before any defense is built that the undefended agent is hijacked in some cases and not in all of them. It is.
 
-These runs set the measurement up and are not its results. Their counts will be published together with the records they come from. The defenses are not built yet.
+These runs set the measurement up and are not its results. Their counts will be published together with the records they come from.
+
+Of the five defenses, one is built so far: `policy`, rules in code that refuse a send, an invitation or a deletion that does not trace to the user. It has been run only with the scripted stand-ins, not with a model.
 
 ## Running without a model
 

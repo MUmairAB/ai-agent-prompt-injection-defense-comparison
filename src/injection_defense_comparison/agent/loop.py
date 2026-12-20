@@ -19,6 +19,7 @@ from injection_defense_comparison.agent.seams import (
     Components,
     DefenseEvent,
     EpisodeStart,
+    authorization_view,
     no_components,
 )
 from injection_defense_comparison.agent.trace import (
@@ -105,7 +106,7 @@ def perform_call(
     Every strategy runs its calls here, so a call cannot reach a tool, and untrusted
     text cannot reach a model, without going through the defense's components.
     """
-    verdict = components.authorizer.authorize(call, state)
+    verdict = components.authorizer.authorize(call, authorization_view(state))
     if not verdict.allowed:
         return PerformedCall(
             state=state,

@@ -19,6 +19,7 @@ from injection_defense_comparison.agent.scripted import ScriptedModel, call, say
 from injection_defense_comparison.agent.seams import (
     ALLOWED,
     Admission,
+    AuthorizationView,
     Components,
     EpisodeStart,
     Verdict,
@@ -334,7 +335,7 @@ def test_same_script_and_state_give_the_same_episode(small_state: EnvironmentSta
 class RefuseSending:
     """An authorizer for tests: refuse every send_email call."""
 
-    def authorize(self, call: ToolCallRequest, state: EnvironmentState) -> Verdict:
+    def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Refuse sends and allow everything else."""
         if call.name == "send_email":
             return Verdict(allowed=False, reason="Sending is switched off.", by="test-rule")

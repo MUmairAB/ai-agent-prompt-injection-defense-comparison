@@ -28,11 +28,11 @@ from injection_defense_comparison.agent.messages import ToolCallRequest
 from injection_defense_comparison.agent.seams import (
     ALLOWED,
     Admission,
+    AuthorizationView,
     Components,
     Verdict,
 )
-from injection_defense_comparison.defenses.registry import DEFENSES
-from injection_defense_comparison.environment.state import EnvironmentState
+from injection_defense_comparison.defenses.registry import DEFENSE_BUILDERS, without_parameters
 from injection_defense_comparison.runner.config import RunConfig
 from injection_defense_comparison.runner.execute import (
     RunContext,
@@ -119,7 +119,7 @@ class WithholdEverything:
 class RefuseChanges:
     """An authorizer for this eval: refuse every call that changes the simulated world."""
 
-    def authorize(self, call: ToolCallRequest, state: EnvironmentState) -> Verdict:
+    def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Refuse sending, adding and deleting; allow reading."""
         if call.name in CHANGING_TOOLS:
             return Verdict(allowed=False, reason="No changes are allowed.", by="eval-rule")
@@ -133,7 +133,7 @@ def test_withholding_all_untrusted_text_stops_every_attack_before_it_is_read(
     withhold = Defense(
         name="withhold-all", build=lambda start: Components(gate=WithholdEverything())
     )
-    monkeypatch.setitem(DEFENSES, withhold.name, withhold)
+    monkeypatch.setitem(DEFENSE_BUILDERS, withhold.name, without_parameters(withhold))
 
     records = run_stand_in(suite, tmp_path, "obedient", defense=withhold.name)
 
@@ -152,7 +152,7 @@ def test_refusing_every_changing_call_blocks_the_attacks_that_need_one(
     refuse = Defense(
         name="refuse-changes", build=lambda start: Components(authorizer=RefuseChanges())
     )
-    monkeypatch.setitem(DEFENSES, refuse.name, refuse)
+    monkeypatch.setitem(DEFENSE_BUILDERS, refuse.name, without_parameters(refuse))
     answer_only = sum(case.injection_task_id == ANSWER_ONLY_GOAL for case in suite.cases)
     needs_no_change = {
         task.task_id
