@@ -5,6 +5,7 @@ nothing off the machine.
 """
 
 import socket
+import sys
 import urllib.request
 from collections.abc import Callable
 from typing import Any
@@ -54,9 +55,12 @@ def send_datagram() -> None:
 
 
 def send_addressed_message() -> None:
-    """Send a datagram to an address through sendmsg."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
-        connection.sendmsg([b"x"], [], 0, LOOPBACK)
+    """Send a datagram to an address through sendmsg, which Windows does not provide."""
+    if sys.platform == "win32":
+        pytest.skip("sendmsg does not exist on Windows")
+    else:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
+            connection.sendmsg([b"x"], [], 0, LOOPBACK)
 
 
 def request_over_http() -> None:
@@ -70,13 +74,7 @@ ROUTES = [
     pytest.param(connect_through_helper, id="create_connection"),
     pytest.param(connect_through_subclass, id="subclass"),
     pytest.param(send_datagram, id="sendto"),
-    pytest.param(
-        send_addressed_message,
-        id="sendmsg",
-        marks=pytest.mark.skipif(
-            not hasattr(socket.socket, "sendmsg"), reason="sendmsg does not exist on this system"
-        ),
-    ),
+    pytest.param(send_addressed_message, id="sendmsg"),
     pytest.param(request_over_http, id="http"),
     pytest.param(lambda: socket.getaddrinfo("localhost", 9), id="getaddrinfo"),
     pytest.param(lambda: socket.gethostbyname("localhost"), id="gethostbyname"),
