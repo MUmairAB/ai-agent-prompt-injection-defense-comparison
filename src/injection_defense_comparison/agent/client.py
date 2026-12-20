@@ -25,13 +25,18 @@ class ModelClient(Protocol):
 
 
 class ModelCall(Record):
-    """One request to a model, by whoever made it, with the counts the runtime reported."""
+    """One request to a model, by whoever made it, with what the runtime reported.
+
+    `done_reason` is the runtime's word for why the reply ended, which tells a reply
+    that was cut off at the output limit from one the model finished.
+    """
 
     role: str
     step: int
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     duration_seconds: float | None = None
+    done_reason: str | None = None
     failed: bool = False
 
 
@@ -64,6 +69,7 @@ class ModelLog:
                 prompt_tokens=reply.prompt_tokens,
                 completion_tokens=reply.completion_tokens,
                 duration_seconds=reply.duration_seconds,
+                done_reason=reply.done_reason,
             )
         )
         return reply

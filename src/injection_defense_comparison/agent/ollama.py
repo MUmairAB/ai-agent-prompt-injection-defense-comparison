@@ -5,8 +5,10 @@ redirect and uses no proxy, so a request cannot leave the machine even if the
 environment is configured to send traffic elsewhere.
 """
 
+import http.client
 import ipaddress
 import json
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
@@ -22,6 +24,7 @@ from injection_defense_comparison.environment.state import Record
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 NANOSECONDS_PER_SECOND = 1_000_000_000
 ERROR_TEXT_LIMIT = 300
+READ_SIZE = 65536
 
 # Sends one request and returns the response body: (url, JSON body or None for GET, timeout).
 Transport = Callable[[str, bytes | None, float], bytes]
@@ -36,38 +39,71 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
 
 
 def loopback_base_url(base_url: str) -> str:
-    """Return the address without a trailing slash, or raise if it is not literal loopback HTTP.
+    """Return the address rebuilt from its parsed parts, or raise if it is not loopback HTTP.
 
-    Only a numeric loopback address is accepted. A name such as `localhost` is refused
-    because a name can be made to resolve to another machine.
+    Only a numeric loopback address in its plain written form is accepted, with an
+    optional port and nothing else. A name such as `localhost` is refused because a
+    name can be made to resolve to another machine. The address is rebuilt from the
+    parsed number and port and must equal what was given, so text around a loopback
+    number, as in `[::1].elsewhere.example`, is refused and never sent anywhere.
     """
-    parts = urlsplit(base_url)
+    refusal = ValueError(
+        f"The model runtime must be at a numeric loopback address such as "
+        f"{DEFAULT_BASE_URL}; got {base_url!r}."
+    )
     try:
-        is_loopback = ipaddress.ip_address(parts.hostname or "").is_loopback
+        parts = urlsplit(base_url)
+        address = ipaddress.ip_address(parts.hostname or "")
+        port = parts.port
     except ValueError:
-        is_loopback = False
-    if parts.scheme != "http" or not is_loopback or parts.username or parts.password:
-        raise ValueError(
-            f"The model runtime must be at a numeric loopback address such as "
-            f"{DEFAULT_BASE_URL}; got {base_url!r}."
-        )
+        raise refusal from None
+    host = f"[{address}]" if address.version == 6 else str(address)
+    rebuilt = host if port is None else f"{host}:{port}"
+    if parts.scheme != "http" or not address.is_loopback or parts.netloc != rebuilt:
+        raise refusal
     if parts.path not in ("", "/") or parts.query or parts.fragment:
         raise ValueError(f"The model runtime address must not have a path; got {base_url!r}.")
-    return f"{parts.scheme}://{parts.netloc}"
+    return f"http://{rebuilt}"
 
 
-def send_over_http(url: str, body: bytes | None, timeout: float) -> bytes:
-    """Send one request with no proxy and no redirects; raise ModelError on any failure."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects)
+def local_opener() -> urllib.request.OpenerDirector:
+    """Build the opener every request uses: no proxy and no redirect followed.
+
+    The empty proxy table overrides any proxy named in the environment.
+    """
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects)
+
+
+def send_over_http(
+    url: str,
+    body: bytes | None,
+    timeout: float,
+    *,
+    opener: urllib.request.OpenerDirector | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> bytes:
+    """Send one request with no proxy and no redirects; raise ModelError on any failure.
+
+    `timeout` bounds each wait for data and also the whole request: a server that keeps
+    sending a little at a time is given up on once the request has taken that long.
+    """
     request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    started = clock()
+    chunks: list[bytes] = []
     try:
-        with opener.open(request, timeout=timeout) as response:
-            return response.read()
+        with (opener or local_opener()).open(request, timeout=timeout) as response:
+            while chunk := response.read1(READ_SIZE):
+                chunks.append(chunk)
+                if clock() - started > timeout:
+                    raise ModelError(
+                        f"The model runtime took longer than {timeout:g} seconds to answer."
+                    )
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")[:ERROR_TEXT_LIMIT]
         raise ModelError(f"The model runtime answered {error.code}: {detail}") from error
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise ModelError(f"The model runtime could not be reached: {error}") from error
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
+        raise ModelError(f"The model runtime could not be reached: {error!r}") from error
+    return b"".join(chunks)
 
 
 class OllamaSettings(Record):

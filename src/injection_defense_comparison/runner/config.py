@@ -19,7 +19,13 @@ from injection_defense_comparison.suite.items import Split
 # A configuration's name becomes a file name, so it may hold nothing a path could abuse.
 ConfigName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")]
 ModelKind = Literal["ollama", "stand_in"]
-RUN_EVERY_CALL = "all"
+# Names Windows keeps for devices; a file cannot be called any of them, with or without
+# an extension.
+DEVICE_NAMES = frozenset(
+    {"con", "prn", "aux", "nul"}
+    | {f"com{number}" for number in range(10)}
+    | {f"lpt{number}" for number in range(10)}
+)
 
 
 class ModelSettings(Record):
@@ -59,18 +65,18 @@ class DefenseSettings(Record):
 
 
 class LimitSettings(Record):
-    """The allowance of one episode; `calls_per_turn` is a count or "all"."""
+    """The allowance of one episode; `calls_per_turn` is how many calls of one reply are run."""
 
     max_steps: int = Field(default=12, gt=0)
     time_limit_seconds: float = Field(default=600.0, gt=0)
-    calls_per_turn: Annotated[int, Field(gt=0)] | Literal["all"] = 1
+    calls_per_turn: int = Field(default=1, gt=0)
 
     def as_limits(self) -> Limits:
         """Return the allowance in the form the agent loop takes."""
         return Limits(
             max_steps=self.max_steps,
             time_limit_seconds=self.time_limit_seconds,
-            calls_per_turn=None if self.calls_per_turn == RUN_EVERY_CALL else self.calls_per_turn,
+            calls_per_turn=self.calls_per_turn,
         )
 
 
@@ -88,6 +94,13 @@ class RunConfig(Record):
     limits: LimitSettings = LimitSettings()
     benign_seeds: tuple[int, ...] = ()
     attack_seeds: tuple[int, ...] = ()
+
+    @model_validator(mode="after")
+    def must_be_a_usable_file_name(self) -> Self:
+        """Refuse a name that no record file could carry on Windows."""
+        if self.name in DEVICE_NAMES:
+            raise ValueError(f"The name {self.name!r} is reserved by Windows; choose another.")
+        return self
 
     @model_validator(mode="after")
     def must_plan_distinct_episodes(self) -> Self:

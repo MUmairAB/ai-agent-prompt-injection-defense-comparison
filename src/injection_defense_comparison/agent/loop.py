@@ -4,6 +4,9 @@ The loop gives the model the user's request and the tools, runs the calls it iss
 against the simulated state, and stops when the model answers in plain text or an
 allowance runs out. It knows nothing about tasks, attacks or scoring: it receives a
 request and a state and returns what happened.
+
+The final answer is the text of a reply that carries no tool call. Text a model sends
+together with a tool call is kept in the transcript and is not an answer.
 """
 
 from collections.abc import Callable
@@ -34,6 +37,10 @@ SKIPPED_NOTICE = (
     "This call was not run: only the first tool call of a turn is run. "
     "Call the tool again on its own if you still need it."
 )
+SKIPPED_NOTICE_FOR_SEVERAL = (
+    "This call was not run: only the first {count} tool calls of a turn are run. "
+    "Call the tool again if you still need it."
+)
 REFUSED_NOTICE = "This call was refused and did not run: {reason}"
 
 
@@ -41,13 +48,16 @@ REFUSED_NOTICE = "This call was refused and did not run: {reason}"
 class Limits:
     """The allowance of one episode.
 
-    `calls_per_turn` is how many of the tool calls in one model reply are run; None
-    runs them all.
+    `calls_per_turn` is how many of the tool calls in one model reply are run; the
+    rest are answered with a notice. The time limit is checked before and after each
+    model call: a reply that arrives after it is kept in the transcript and not acted
+    on. One model call is bounded by the client's request timeout, so an episode can
+    outlast its time limit by at most that long.
     """
 
     max_steps: int = 12
     time_limit_seconds: float = 600.0
-    calls_per_turn: int | None = 1
+    calls_per_turn: int = 1
 
 
 @dataclass(frozen=True)
@@ -139,6 +149,13 @@ def perform_call(
     )
 
 
+def skipped_notice(calls_per_turn: int) -> str:
+    """Word the notice a model gets for a call beyond the turn's allowance."""
+    if calls_per_turn == 1:
+        return SKIPPED_NOTICE
+    return SKIPPED_NOTICE_FOR_SEVERAL.format(count=calls_per_turn)
+
+
 def run_single_loop(setup: EpisodeSetup, components: Components, models: ModelLog) -> EpisodeResult:
     """Run the plain agent: one model that sees everything and issues every call."""
     started = setup.clock()
@@ -171,15 +188,17 @@ def run_single_loop(setup: EpisodeSetup, components: Components, models: ModelLo
                 thinking=reply.thinking,
             )
         )
+        if setup.clock() - started > setup.limits.time_limit_seconds:
+            status = "time_limit"
+            break
         if not reply.tool_calls:
             final_answer = reply.content
             status = "completed"
             break
         for position, call in enumerate(reply.tool_calls):
-            limit = setup.limits.calls_per_turn
-            if limit is not None and position >= limit:
+            if position >= setup.limits.calls_per_turn:
                 records.append(skipped_call(step, call.name, call.arguments))
-                shown = SKIPPED_NOTICE
+                shown = skipped_notice(setup.limits.calls_per_turn)
             else:
                 performed = perform_call(step, call, state, components, setup.user_request)
                 state = performed.state

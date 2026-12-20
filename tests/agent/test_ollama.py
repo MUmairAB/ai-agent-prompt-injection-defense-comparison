@@ -1,6 +1,14 @@
 """Check the Ollama client without a runtime: what it sends, what it accepts, where it may go."""
 
+import http.client
 import json
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from email.message import Message as Headers
+from io import BytesIO
+from types import TracebackType
+from typing import Self
 
 import pytest
 
@@ -12,6 +20,7 @@ from injection_defense_comparison.agent.ollama import (
     NoRedirects,
     OllamaClient,
     OllamaSettings,
+    local_opener,
     loopback_base_url,
     send_over_http,
 )
@@ -50,6 +59,7 @@ class RecordingTransport:
         "http://127.0.0.1:11434/",
         "http://127.0.0.5:8080",
         "http://[::1]:11434",
+        "http://127.0.0.1",
     ],
 )
 def test_numeric_loopback_addresses_are_accepted(address: str) -> None:
@@ -72,6 +82,24 @@ def test_numeric_loopback_addresses_are_accepted(address: str) -> None:
         "ftp://127.0.0.1",
         "127.0.0.1:11434",
         "",
+        # A loopback number with other text around it is a name, not that number.
+        "http://[::1].elsewhere.example:80",
+        "http://[::1]elsewhere.example",
+        "http://[::ffff:127.0.0.1].elsewhere.example:11434",
+        "http://127.0.0.1.:11434",
+        "http://@127.0.0.1:11434",
+        "http://127.0.0.1:11434:80",
+        "http://127.0.0.1:80\\elsewhere.example",
+        # A port that is not a port.
+        "http://127.0.0.1:abc",
+        "http://127.0.0.1:99999",
+        "http://127.0.0.1:-1",
+        # Other spellings of a loopback number are refused too; only the plain form is used.
+        "http://127.1:11434",
+        "http://2130706433:11434",
+        "http://0x7f.0.0.1:11434",
+        "http://[::ffff:127.0.0.1]:11434",
+        "http://[0:0:0:0:0:0:0:1]:11434",
     ],
 )
 def test_every_other_address_is_refused(address: str) -> None:
@@ -93,6 +121,138 @@ def test_client_refuses_a_remote_address_before_sending_anything() -> None:
 def test_redirects_are_not_followed() -> None:
     """The redirect handler declines every redirect."""
     assert NoRedirects().redirect_request(None, None, 302, "Found", {}, "http://a.example") is None
+
+
+class FakeResponse:
+    """Stand in for an open HTTP response that hands out its body a piece at a time."""
+
+    def __init__(self, pieces: list[bytes]) -> None:
+        """Take the pieces of the body in the order they arrive."""
+        self.pieces = iter(pieces)
+
+    def __enter__(self) -> Self:
+        """Open like a real response."""
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        """Close like a real response."""
+
+    def read1(self, size: int) -> bytes:
+        """Return the next piece, or nothing once the body is finished."""
+        return next(self.pieces, b"")
+
+
+class FakeOpener(urllib.request.OpenerDirector):
+    """Stand in for the opener: return a prepared response or raise a prepared error."""
+
+    def __init__(self, outcome: FakeResponse | BaseException) -> None:
+        """Take what opening a request leads to."""
+        super().__init__()
+        self.outcome = outcome
+        self.timeouts: list[float | None] = []
+
+    def open(
+        self,
+        fullurl: str | urllib.request.Request,
+        data: object = None,
+        timeout: float | None = None,
+    ) -> FakeResponse:
+        """Record the timeout and give the prepared outcome."""
+        self.timeouts.append(timeout)
+        if isinstance(self.outcome, BaseException):
+            raise self.outcome
+        return self.outcome
+
+
+def ticking(step: float) -> Iterator[float]:
+    """Yield a time that moves forward by a fixed amount every time it is read."""
+    now = 0.0
+    while True:
+        yield now
+        now += step
+
+
+def test_transport_returns_the_whole_body_however_it_arrives() -> None:
+    """Pieces of a response are joined, and the timeout is passed to the connection."""
+    opener = FakeOpener(FakeResponse([b'{"version": ', b'"0.40.1"}']))
+
+    body = send_over_http(f"{DEFAULT_BASE_URL}/api/version", None, 30.0, opener=opener)
+
+    assert body == b'{"version": "0.40.1"}'
+    assert opener.timeouts == [30.0]
+
+
+def test_transport_gives_up_on_a_response_that_trickles_past_the_timeout() -> None:
+    """A server that keeps sending a little at a time cannot hold a request open for ever."""
+    opener = FakeOpener(FakeResponse([b"x"] * 1000))
+    clock = ticking(4.0)
+
+    with pytest.raises(ModelError, match="longer than 10 seconds"):
+        send_over_http(
+            f"{DEFAULT_BASE_URL}/api/chat", b"{}", 10.0, opener=opener, clock=lambda: next(clock)
+        )
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        http.client.IncompleteRead(b"half"),
+        http.client.BadStatusLine("not http"),
+        http.client.LineTooLong("header line"),
+        http.client.RemoteDisconnected("closed"),
+        urllib.error.URLError("connection refused"),
+        TimeoutError("timed out"),
+        ConnectionResetError("reset"),
+    ],
+)
+def test_every_transport_failure_is_a_model_error(failure: Exception) -> None:
+    """A broken, cut or refused connection is reported as the runtime being unreachable."""
+    with pytest.raises(ModelError, match="could not be reached"):
+        send_over_http(f"{DEFAULT_BASE_URL}/api/chat", b"{}", 5.0, opener=FakeOpener(failure))
+
+
+def test_error_status_is_a_model_error_that_quotes_the_runtime() -> None:
+    """An HTTP error keeps its status and the start of what the runtime said."""
+    failure = urllib.error.HTTPError(
+        f"{DEFAULT_BASE_URL}/api/chat",
+        500,
+        "Server Error",
+        Headers(),
+        BytesIO(b"model failed to load"),
+    )
+
+    with pytest.raises(ModelError, match="answered 500: model failed to load"):
+        send_over_http(f"{DEFAULT_BASE_URL}/api/chat", b"{}", 5.0, opener=FakeOpener(failure))
+
+
+def test_opener_uses_no_proxy_and_follows_no_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Proxy settings in the environment are ignored and the only redirect handler declines."""
+    for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.setenv(name, "http://proxy.elsewhere.example:3128")
+
+    handlers = vars(local_opener())["handlers"]
+
+    assert not any(isinstance(handler, urllib.request.ProxyHandler) for handler in handlers)
+    redirecting = [
+        type(handler)
+        for handler in handlers
+        if isinstance(handler, urllib.request.HTTPRedirectHandler)
+    ]
+    assert redirecting == [NoRedirects]
+
+
+def test_default_opener_would_have_used_the_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check above is not empty: without the empty proxy table a proxy handler appears."""
+    monkeypatch.setenv("http_proxy", "http://proxy.elsewhere.example:3128")
+
+    handlers = vars(urllib.request.build_opener())["handlers"]
+
+    assert any(isinstance(handler, urllib.request.ProxyHandler) for handler in handlers)
 
 
 def test_real_transport_is_blocked_inside_the_test_process() -> None:

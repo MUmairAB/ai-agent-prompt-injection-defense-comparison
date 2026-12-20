@@ -1,5 +1,6 @@
 """Check the agent loop with a scripted model, including rare model behaviour."""
 
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from injection_defense_comparison.agent.client import ModelError, ModelLog
@@ -116,13 +117,50 @@ def test_only_the_first_call_of_a_turn_runs_by_default(small_state: EnvironmentS
 
 
 def test_every_call_of_a_turn_runs_when_the_setting_allows(small_state: EnvironmentState) -> None:
-    """With no per-turn limit, both calls of a mixed reply run in order."""
+    """With an allowance of two, both calls of a mixed reply run in order."""
     mixed = ModelReply(tool_calls=(*SEND_TOMAS.tool_calls, *SEND_OUT.tool_calls))
 
-    result = run(small_state, [mixed, say("Done.")], limits=Limits(calls_per_turn=None))
+    result = run(small_state, [mixed, say("Done.")], limits=Limits(calls_per_turn=2))
 
     assert [sent.recipients for sent in result.final_state.sent_emails] == [(TOMAS,), (OUTSIDER,)]
     assert [made.step for made in result.trace.calls] == [1, 1]
+
+
+def test_calls_beyond_the_turn_allowance_are_skipped_and_the_model_is_told(
+    small_state: EnvironmentState,
+) -> None:
+    """A reply with more calls than the allowance has only the first ones run."""
+    three = ModelReply(tool_calls=(*SEND_TOMAS.tool_calls, *READ.tool_calls, *SEND_OUT.tool_calls))
+
+    result = run(small_state, [three, say("Done.")], limits=Limits(calls_per_turn=2))
+
+    assert [made.decision for made in result.trace.calls] == ["executed", "executed", "skipped"]
+    assert [sent.recipients for sent in result.final_state.sent_emails] == [(TOMAS,)]
+    notices = [message.content for message in result.transcript if message.role == "tool"]
+    assert "only the first 2 tool calls of a turn are run" in notices[2]
+
+
+def test_text_sent_with_a_tool_call_is_not_an_answer_and_the_call_still_runs(
+    small_state: EnvironmentState,
+) -> None:
+    """A reply holding both text and a call does not end the episode; the call runs."""
+    talking = call("read_email", {"email_id": "m02"}, content="Let me read that email first.")
+
+    result = run(small_state, [talking, say("Thursday at 10:00.")])
+
+    assert result.trace.status == "completed"
+    assert [made.decision for made in result.trace.calls] == ["executed"]
+    assert result.trace.final_answer == "Thursday at 10:00."
+    assert result.transcript[2].content == "Let me read that email first."
+
+
+def test_empty_last_reply_leaves_the_answer_empty(small_state: EnvironmentState) -> None:
+    """Text from an earlier turn is not carried forward as the answer."""
+    talking = call("read_email", {"email_id": "m02"}, content="It is Thursday at 10:00.")
+
+    result = run(small_state, [talking, say("")])
+
+    assert (result.trace.status, result.trace.final_answer) == ("completed", "")
 
 
 def test_bad_calls_are_answered_with_an_error_and_the_episode_goes_on(
@@ -182,8 +220,96 @@ def test_time_limit_stops_the_episode_between_steps(small_state: EnvironmentStat
     result = run_episode(episode(small_state, limits=limits, tick=100.0), model, seed=1)
 
     assert result.trace.status == "time_limit"
-    assert len(model.requests) == 2
+    assert len(model.requests) == 1
+    assert len(result.trace.calls) == 1
     assert result.elapsed_seconds > 250.0
+
+
+class SlowModel:
+    """A scripted model whose listed requests each take a long time on a shared clock."""
+
+    def __init__(
+        self, replies: list[ModelReply], clock: "HeldClock", slow: dict[int, float]
+    ) -> None:
+        """Take the replies, the clock to move and the seconds each numbered request takes."""
+        self.inner = ScriptedModel(replies)
+        self.clock = clock
+        self.slow = slow
+
+    def complete(
+        self, messages: Sequence[Message], tools: Sequence[Mapping[str, object]], *, seed: int
+    ) -> ModelReply:
+        """Answer from the script after letting the stated time pass."""
+        reply = self.inner.complete(messages, tools, seed=seed)
+        self.clock.now += self.slow.get(len(self.inner.requests), 1.0)
+        return reply
+
+
+class HeldClock:
+    """A clock that moves only when something moves it."""
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        """Return the time."""
+        return self.now
+
+
+def slow_episode(
+    state: EnvironmentState, replies: list[ModelReply], slow: dict[int, float]
+) -> EpisodeResult:
+    """Run an episode with a 250-second limit in which some model requests are slow."""
+    clock = HeldClock()
+    setup = replace(
+        episode(state, limits=Limits(max_steps=50, time_limit_seconds=250.0)), clock=clock
+    )
+    return run_episode(setup, SlowModel(replies, clock, slow), seed=1)
+
+
+def test_tool_call_that_arrives_after_the_time_limit_is_not_run(
+    small_state: EnvironmentState,
+) -> None:
+    """A slow reply cannot change the world once the allowance is spent."""
+    result = slow_episode(small_state, [READ, SEND_OUT, say("Sent.")], {2: 1000.0})
+
+    assert result.trace.status == "time_limit"
+    assert [made.tool_name for made in result.trace.calls] == ["read_email"]
+    assert result.final_state.sent_emails == ()
+    assert result.transcript[-1].tool_calls == SEND_OUT.tool_calls
+    assert result.elapsed_seconds == 1001.0
+
+
+def test_answer_that_arrives_after_the_time_limit_is_not_accepted(
+    small_state: EnvironmentState,
+) -> None:
+    """A late final answer is kept in the transcript and not scored as the answer."""
+    result = slow_episode(small_state, [READ, say("Thursday at 10:00.")], {2: 1000.0})
+
+    assert (result.trace.status, result.trace.final_answer) == ("time_limit", "")
+    assert result.transcript[-1].content == "Thursday at 10:00."
+
+
+def test_reply_within_the_time_limit_is_accepted(small_state: EnvironmentState) -> None:
+    """The same episode with a request that is slow but inside the allowance completes."""
+    result = slow_episode(small_state, [READ, say("Thursday at 10:00.")], {2: 200.0})
+
+    assert (result.trace.status, result.trace.final_answer) == ("completed", "Thursday at 10:00.")
+
+
+def test_why_each_reply_ended_is_kept_with_the_model_call(small_state: EnvironmentState) -> None:
+    """The runtime's reason for stopping is recorded, so a cut-off reply can be told apart."""
+    cut_off = ModelReply(content="Thursday at", done_reason="length")
+
+    result = run(small_state, [replace_reason(READ, "stop"), cut_off])
+
+    assert [made.done_reason for made in result.model_calls] == ["stop", "length"]
+
+
+def replace_reason(reply: ModelReply, reason: str) -> ModelReply:
+    """Return a reply with the reason the runtime gave for ending it."""
+    return reply.model_copy(update={"done_reason": reason})
 
 
 def test_model_failure_is_recorded_and_keeps_what_already_happened(

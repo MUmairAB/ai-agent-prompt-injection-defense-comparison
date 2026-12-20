@@ -26,7 +26,7 @@ temperature = 0.7
 
 [limits]
 max_steps = 10
-calls_per_turn = "all"
+calls_per_turn = 3
 """
 
 
@@ -43,7 +43,7 @@ def test_configuration_file_is_read_with_defaults_for_what_it_leaves_out(tmp_pat
     assert (config.model.context_tokens, config.model.think) == (8192, False)
     assert (config.defense.name, config.defense.parameters) == ("none", {})
     assert config.limits.as_limits() == Limits(
-        max_steps=10, time_limit_seconds=600.0, calls_per_turn=None
+        max_steps=10, time_limit_seconds=600.0, calls_per_turn=3
     )
 
 
@@ -70,7 +70,10 @@ def test_default_allowance_runs_one_call_a_turn() -> None:
         {"model": {"kind": "stand_in", "name": "ideal", "context_tokens": 0}},
         {"limits": {"max_steps": 0}},
         {"limits": {"calls_per_turn": 0}},
-        {"limits": {"calls_per_turn": "some"}},
+        {"limits": {"calls_per_turn": "all"}},
+        {"name": "con"},
+        {"name": "nul"},
+        {"name": "lpt1"},
         {"limits": {"time_limit_seconds": -1}},
         {"unknown_setting": True},
     ],
