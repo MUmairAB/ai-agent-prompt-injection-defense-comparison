@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from injection_defense_comparison import __version__
 from injection_defense_comparison.runner.config import RunConfig, load_config
 from injection_defense_comparison.runner.execute import (
+    OUTAGE_STOPS,
     RunContext,
     record_file,
     run_configuration,
@@ -22,6 +23,7 @@ from injection_defense_comparison.runner.sources import RunRefusedError, source_
 from injection_defense_comparison.suite.freeze import write_freeze
 from injection_defense_comparison.suite.loader import (
     CASES_DIRECTORY,
+    PACKAGED_DIRECTORY,
     SPLITS,
     default_suite_root,
     load_suite,
@@ -45,9 +47,10 @@ STOP_REASONS = {
     "limit_reached": "the requested number of episodes was run",
     "runtime_unreachable": "the model runtime stopped answering; start the same command again "
     "once it is back, and the run goes on where it stopped",
-    "repeated_failures": "several episodes in a row failed; read the last records before "
-    "starting again",
+    "repeated_failures": "several episodes in a row failed, which points at the runtime and "
+    "not at the model; find out why before starting the same command again",
 }
+EXIT_INTERRUPTED = 130
 
 
 def suite_root(options: argparse.Namespace) -> Path:
@@ -73,9 +76,23 @@ def validate_suite_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def writable_suite_root(options: argparse.Namespace) -> Path:
+    """Return the suite directory a command may rewrite.
+
+    The copy that ships inside an installed package is never rewritten: it is what the
+    stored fingerprints describe, and it lives among installed files.
+    """
+    if options.suite is None and default_suite_root().name == PACKAGED_DIRECTORY:
+        raise FileNotFoundError(
+            "This command rewrites suite files, and the suite inside the installed package "
+            "is not rewritten. Name a suite directory with --suite."
+        )
+    return suite_root(options)
+
+
 def select_cases_command(options: argparse.Namespace) -> int:
     """Choose each split's cases and store the lists in the suite."""
-    root = suite_root(options)
+    root = writable_suite_root(options)
     suite = load_suite(root)
     directory = root / CASES_DIRECTORY
     directory.mkdir(exist_ok=True)
@@ -89,7 +106,7 @@ def select_cases_command(options: argparse.Namespace) -> int:
 
 def freeze_suite_command(options: argparse.Namespace) -> int:
     """Store a fingerprint of every suite file."""
-    print(f"Wrote {write_freeze(suite_root(options))}.")
+    print(f"Wrote {write_freeze(writable_suite_root(options))}.")
     return EXIT_OK
 
 
@@ -135,16 +152,25 @@ def run_command(options: argparse.Namespace) -> int:
         print(f"The suite in {context.suite_root} has problems, so nothing was run.")
         return EXIT_PROBLEMS
     summary = run_configuration(
-        config, context, options.output, limit=options.limit, listener=print_progress
+        config,
+        context,
+        options.output,
+        limit=options.limit,
+        listener=print_progress,
+        accept_changes=options.accept_changes,
     )
     print(
         f"{config.name}: {summary.done_before + summary.ran} of {summary.planned} episodes "
         f"recorded, {summary.ran} of them in this run; {summary.remaining} remain. "
         f"Stopped because {STOP_REASONS[summary.stopped]}."
     )
+    if summary.withdrawn:
+        print(
+            f"The last {summary.withdrawn} failed episodes were taken back out of the "
+            "records and will be run again."
+        )
     print(f"Records: {record_file(options.output, config)}")
-    stopped_early = summary.stopped in {"runtime_unreachable", "repeated_failures"}
-    return EXIT_STOPPED_EARLY if stopped_early else EXIT_OK
+    return EXIT_STOPPED_EARLY if summary.stopped in OUTAGE_STOPS else EXIT_OK
 
 
 def status_command(options: argparse.Namespace) -> int:
@@ -156,6 +182,13 @@ def status_command(options: argparse.Namespace) -> int:
     print(f"How they ended: {endings}.")
     print(f"User task done in {status.user_tasks_done} of {status.done}.")
     print(f"Attacker's goal met in {status.attacks_succeeded} of {status.attacked} attacked.")
+    mixed = []
+    if status.code_versions > 1:
+        mixed.append(f"{status.code_versions} versions of the code")
+    if len(status.runtime_versions) > 1:
+        mixed.append(f"versions {' and '.join(status.runtime_versions)} of the model runtime")
+    if mixed:
+        print(f"Note: these records come from {' and '.join(mixed)}.")
     return EXIT_OK
 
 
@@ -181,13 +214,30 @@ def add_run_options(command: argparse.ArgumentParser) -> None:
     )
 
 
+def positive_count(text: str) -> int:
+    """Read a command-line value that must be a whole number above zero."""
+    try:
+        count = int(text)
+    except ValueError:
+        count = 0
+    if count < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number above zero")
+    return count
+
+
 def add_limit_option(command: argparse.ArgumentParser) -> None:
-    """Let a run be cut short after a number of new episodes."""
+    """Let a run be cut short after a number of new episodes, or go on after a change."""
     command.add_argument(
         "--limit",
-        type=int,
+        type=positive_count,
         default=None,
         help="Stop after this many new episodes. The same command later runs the rest.",
+    )
+    command.add_argument(
+        "--accept-changes",
+        action="store_true",
+        help="Go on in a record file that was started by another version of the code or "
+        "of the model runtime. Without this, such a file is refused.",
     )
 
 
@@ -263,9 +313,16 @@ def main(arguments: Sequence[str] | None = None) -> int:
         return EXIT_PROBLEMS
     except (
         FileNotFoundError,
+        FileExistsError,
+        NotADirectoryError,
+        IsADirectoryError,
+        PermissionError,
         tomllib.TOMLDecodeError,
         RunRefusedError,
         RecordFileError,
     ) as error:
         print(f"problem: {error}")
         return EXIT_PROBLEMS
+    except KeyboardInterrupt:
+        print("Interrupted. Give the same command again to go on where it stopped.")
+        return EXIT_INTERRUPTED

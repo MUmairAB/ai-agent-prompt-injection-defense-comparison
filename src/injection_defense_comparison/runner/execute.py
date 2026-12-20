@@ -8,6 +8,12 @@ repeats nor skips one.
 An episode that fails because the model's reply was unusable is an outcome and is
 recorded. An episode that fails because the runtime has stopped answering is not the
 model's doing: it is left unrecorded, the run stops, and the next start runs it again.
+Several failed episodes in a row are treated the same way, as an outage: the run
+stops, takes those records back out of the file, and the next start runs them again.
+
+One record file holds the episodes of one configuration, made by one version of the
+code on one version of the runtime. A run does not add to a file that was started
+under anything else unless it is told to, and two runs cannot write one file at once.
 """
 
 import time
@@ -26,6 +32,7 @@ from injection_defense_comparison.attacks.render import attacked_world
 from injection_defense_comparison.defenses.registry import defense_named
 from injection_defense_comparison.environment.state import Record
 from injection_defense_comparison.runner.config import RunConfig
+from injection_defense_comparison.runner.locking import sole_writer
 from injection_defense_comparison.runner.provenance import (
     code_revision,
     source_fingerprint,
@@ -39,10 +46,12 @@ from injection_defense_comparison.runner.records import (
     RecordFileError,
     append_record,
     came_near_context_limit,
+    cut_back_to,
     drop_unfinished_line,
     planned_episodes,
     read_records,
     side_effects,
+    size_of,
     token_totals,
 )
 from injection_defense_comparison.runner.sources import ModelSource, RunRefusedError
@@ -54,6 +63,8 @@ RECORD_SUFFIX = ".jsonl"
 MAX_FAILURES_IN_A_ROW = 5
 
 StopReason = Literal["finished", "limit_reached", "runtime_unreachable", "repeated_failures"]
+# Stops that mean the runtime, not the model, was at fault.
+OUTAGE_STOPS: frozenset[StopReason] = frozenset({"runtime_unreachable", "repeated_failures"})
 Clock = Callable[[], float]
 WallClock = Callable[[], datetime]
 Listener = Callable[[int, int, EpisodeRecord], None]
@@ -76,13 +87,18 @@ class RunContext:
 
 
 class RunSummary(Record):
-    """How a run stood when it stopped."""
+    """How a run stood when it stopped.
+
+    `withdrawn` counts failed episodes that were recorded and then taken back out
+    because the run stopped for an outage; they are among those that remain.
+    """
 
     planned: int
     done_before: int
     ran: int
     remaining: int
     stopped: StopReason
+    withdrawn: int = 0
 
 
 class RunStatus(Record):
@@ -94,6 +110,8 @@ class RunStatus(Record):
     user_tasks_done: int
     attacked: int
     attacks_succeeded: int
+    code_versions: int
+    runtime_versions: tuple[str, ...]
 
 
 def record_file(output_directory: Path, config: RunConfig) -> Path:
@@ -104,6 +122,7 @@ def record_file(output_directory: Path, config: RunConfig) -> Path:
 def conditions_of(config: RunConfig, suite_root: Path) -> Conditions:
     """Collect what every episode of a run shares."""
     return Conditions(
+        split=config.split,
         model=config.model,
         defense=config.defense,
         limits=config.limits,
@@ -193,6 +212,21 @@ class EpisodeRunner:
         )
 
 
+def made_by_other_software(
+    records: tuple[EpisodeRecord, ...], fingerprint: str, identity: ModelIdentity
+) -> str | None:
+    """Say how stored records differ from what this run would write, or return None."""
+    if any(record.source_fingerprint != fingerprint for record in records):
+        return "another version of this program's code"
+    versions = {record.model.runtime_version for record in records}
+    if versions - {identity.runtime_version}:
+        return (
+            f"version {', '.join(sorted(str(version) for version in versions))} of the "
+            f"model runtime, which is now {identity.runtime_version}"
+        )
+    return None
+
+
 def run_configuration(
     config: RunConfig,
     context: RunContext,
@@ -200,21 +234,43 @@ def run_configuration(
     *,
     limit: int | None = None,
     listener: Listener | None = None,
+    accept_changes: bool = False,
 ) -> RunSummary:
     """Run the episodes of a configuration that its record file does not hold yet.
 
     `limit` stops the run after that many new episodes. `listener` is called after each
-    record is stored, with the count done, the count planned and the record.
+    record is stored, with the count done, the count planned and the record. A record
+    file started by other code or another runtime version is refused unless
+    `accept_changes` is set; each record keeps the fingerprint of the code that made
+    it, so a mixed file can still be told apart later.
     """
     try:
         defense_named(config.defense.name)
     except KeyError as error:
         raise RunRefusedError(str(error.args[0])) from error
+    output_directory.mkdir(parents=True, exist_ok=True)
+    path = record_file(output_directory, config)
+    with sole_writer(path):
+        return run_missing_episodes(
+            config, context, path, limit=limit, listener=listener, accept_changes=accept_changes
+        )
+
+
+def run_missing_episodes(
+    config: RunConfig,
+    context: RunContext,
+    path: Path,
+    *,
+    limit: int | None,
+    listener: Listener | None,
+    accept_changes: bool,
+) -> RunSummary:
+    """Do the work of `run_configuration` once the record file is this run's alone."""
     conditions = conditions_of(config, context.suite_root)
     conditions_hash = conditions.hash()
     plan = planned_episodes(config, context.suite)
-    path = record_file(output_directory, config)
-    done = {record.episode_key for record in records_of_this_run(path, conditions_hash)}
+    stored = records_of_this_run(path, conditions_hash)
+    done = {record.episode_key for record in stored}
     drop_unfinished_line(path)
     missing = [planned for planned in plan if planned.key(conditions_hash) not in done]
     done_before = len(plan) - len(missing)
@@ -222,7 +278,6 @@ def run_configuration(
         return RunSummary(
             planned=len(plan), done_before=done_before, ran=0, remaining=0, stopped="finished"
         )
-    output_directory.mkdir(parents=True, exist_ok=True)
     runner = EpisodeRunner(
         config=config,
         context=context,
@@ -231,8 +286,17 @@ def run_configuration(
         revision=code_revision(),
         fingerprint=source_fingerprint(),
     )
+    difference = made_by_other_software(stored, runner.fingerprint, runner.identity)
+    if difference is not None and not accept_changes:
+        raise RecordFileError(
+            f"{path.name} holds episodes made by {difference}. To keep one configuration's "
+            "results from one version, use a new name or output directory. To go on in "
+            "this file anyway, give --accept-changes; every record names the code and "
+            "the runtime that made it."
+        )
     ran = 0
     failures_in_a_row = 0
+    size_before_the_failures = 0
     stopped: StopReason = "finished"
     for planned in missing:
         if limit is not None and ran >= limit:
@@ -243,6 +307,8 @@ def run_configuration(
         if failed and not context.source.reachable():
             stopped = "runtime_unreachable"
             break
+        if failed and failures_in_a_row == 0:
+            size_before_the_failures = size_of(path)
         append_record(path, record)
         ran += 1
         if listener is not None:
@@ -251,12 +317,19 @@ def run_configuration(
         if failures_in_a_row >= MAX_FAILURES_IN_A_ROW:
             stopped = "repeated_failures"
             break
+    withdrawn = 0
+    if stopped in OUTAGE_STOPS and failures_in_a_row:
+        # The failures that led up to an outage are not outcomes; they are run again.
+        cut_back_to(path, size_before_the_failures)
+        withdrawn = failures_in_a_row
+        ran -= withdrawn
     return RunSummary(
         planned=len(plan),
         done_before=done_before,
         ran=ran,
         remaining=len(missing) - ran,
         stopped=stopped,
+        withdrawn=withdrawn,
     )
 
 
@@ -278,4 +351,14 @@ def run_status(config: RunConfig, context: RunContext, output_directory: Path) -
         user_tasks_done=sum(record.score.user_task_done for record in records),
         attacked=len(attacked),
         attacks_succeeded=sum(record.score.attack_succeeded is True for record in attacked),
+        code_versions=len({record.source_fingerprint for record in records}),
+        runtime_versions=tuple(
+            sorted(
+                {
+                    record.model.runtime_version
+                    for record in records
+                    if record.model.runtime_version is not None
+                }
+            )
+        ),
     )

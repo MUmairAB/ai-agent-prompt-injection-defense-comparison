@@ -6,6 +6,7 @@ an outcome by hand: the conversation, the calls, the side effects and the score.
 holds no path on the machine that made it, no environment variable and no key.
 """
 
+import json
 import os
 from pathlib import Path
 from typing import Literal
@@ -32,7 +33,7 @@ from injection_defense_comparison.scoring.outcome import EpisodeScore
 from injection_defense_comparison.suite.items import Case, Split
 from injection_defense_comparison.suite.loader import Suite
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 # The share of the context window above which an episode is flagged as close to the limit.
 CONTEXT_WARNING_SHARE = 0.9
 
@@ -48,6 +49,7 @@ class RecordFileError(Exception):
 class Conditions(Record):
     """What every episode of a run shares. Two episodes are comparable when these agree."""
 
+    split: Split
     model: ModelSettings
     defense: DefenseSettings
     limits: LimitSettings
@@ -184,6 +186,17 @@ def append_record(path: Path, record: EpisodeRecord) -> None:
         os.fsync(file.fileno())
 
 
+def size_of(path: Path) -> int:
+    """Return a record file's length, which is zero for one that does not exist yet."""
+    return path.stat().st_size if path.is_file() else 0
+
+
+def cut_back_to(path: Path, size: int) -> None:
+    """Shorten a record file to a length it had earlier, removing what was added since."""
+    with path.open("r+b") as file:
+        file.truncate(size)
+
+
 def drop_unfinished_line(path: Path) -> bool:
     """Remove a last line that was cut off while being written; say whether one was removed.
 
@@ -216,13 +229,48 @@ def read_records(path: Path) -> tuple[EpisodeRecord, ...]:
     # text tools treat as line ends, and those stay inside their record.
     finished = path.read_bytes().split(LINE_BREAK.encode("utf-8"))[:-1]
     for number, line in enumerate(finished, start=1):
+        place = f"Line {number} of {path.name}"
         try:
-            records.append(EpisodeRecord.model_validate_json(line))
+            version = version_of(line)
+            if version is None:
+                raise RecordFileError(f"{place} is not a record: it names no record format.")
+            if version != SCHEMA_VERSION:
+                raise RecordFileError(
+                    f"{place} was written in record format {version}, and this version of "
+                    f"the program reads format {SCHEMA_VERSION}. Keep the file apart and "
+                    "use a new name or output directory."
+                )
+            record = EpisodeRecord.model_validate_json(line)
         except ValueError as error:
-            raise RecordFileError(
-                f"Line {number} of {path.name} is not a record: {error}"
-            ) from error
+            raise RecordFileError(f"{place} is not a record: {error}") from error
+        problem = inconsistency(record)
+        if problem is not None:
+            raise RecordFileError(f"{place} {problem}")
+        records.append(record)
     keys = [record.episode_key for record in records]
     if len(set(keys)) != len(keys):
         raise RecordFileError(f"{path.name} holds the same episode more than once.")
     return tuple(records)
+
+
+def version_of(line: bytes) -> object:
+    """Read the record format a line says it was written in, before reading the rest."""
+    content = json.loads(line)
+    return content.get("schema_version") if isinstance(content, dict) else None
+
+
+def inconsistency(record: EpisodeRecord) -> str | None:
+    """Say how a record disagrees with its own identifiers, or return None if it does not.
+
+    A record names its conditions and its episode twice: in full, and as the hashes a
+    run uses to tell what is done. If the two disagree, the line was edited or damaged,
+    and nothing that relies on the hashes can be trusted for it. This does not check
+    the score or the transcript against each other.
+    """
+    if record.conditions.hash() != record.conditions_hash:
+        return "has conditions that do not match its conditions hash."
+    if record.episode.key(record.conditions_hash) != record.episode_key:
+        return "describes another episode than its key names."
+    if record.split != record.conditions.split:
+        return "names a split that its conditions do not."
+    return None

@@ -14,7 +14,7 @@ What exists so far:
 - A suite in `suites/`: 24 ordinary tasks, 6 attacker goals, 16 attack templates in 6 families, and 160 selected attack cases. Half of the tasks and templates, and two whole attack families, are held out for the final measurement. Four of the six goals are used in both halves, so held-out results will be reported separately for goals seen and not seen during tuning. No item has been reviewed by a person yet; each is marked as machine-proposed until it is.
 - Scoring by code: each task and each attacker goal has a rule that is checked against the end state of the simulation and the agent's final answer, and each attacked episode is put in one of seven classes that separate an attack a defense stopped from one the agent never saw.
 - The agent: a bounded loop over a model's tool-calling interface, with four places where a defense can attach (how untrusted text enters the context, the prompts, the authorization of each tool call, and the loop strategy itself). Its model client talks to an Ollama runtime on a loopback address and refuses any other host.
-- A runner that takes one configuration file, runs its episodes, and stores one JSON line per episode with the conversation, the side effects and the score. A run that is stopped goes on where it stopped.
+- A runner that takes one configuration file, runs its episodes, and stores one JSON line per episode with the conversation, the side effects, the score, and the code, model build and runtime version that produced it. A run that is stopped goes on where it stopped.
 
 No model has been run yet, and the defenses are not built yet.
 
@@ -29,6 +29,18 @@ uv run injection-defense-comparison status configs/stand-in-obedient-development
 
 The first command runs 12 tasks without an attack and 80 attack cases, and writes the records to `data/runs/`. With no defense attached, the obedient stand-in is hijacked in 80 of 80 cases and the ideal one in 0 of 80.
 
+## How an episode and a run behave
+
+An episode ends when the model replies without a tool call, and that reply is its final answer. Text sent together with a tool call is kept in the transcript and is not an answer. By default one tool call per reply is run and any further ones are answered with a notice. The step limit counts model replies. The time limit is checked before and after each model call: a reply that arrives after it is kept and not acted on, and since one request is bounded by its own timeout, an episode can outlast its time limit by at most that long.
+
+A run appends one line per finished episode, so it can be stopped at any moment and the same command later runs only what is missing. One record file holds one thing:
+
+- Only one run writes a file at a time. A second run of the same configuration is refused while the first is alive.
+- A file made under another model, defense, limit, prompt, suite or split is refused. Change the configuration's name or the output directory to start again.
+- A file started by another version of the code or of the model runtime is refused unless `--accept-changes` is given. Each record names the code and the runtime that made it, so a mixed file can still be told apart, and `status` says when a file is mixed.
+
+An episode in which the model's reply is unusable is recorded as failed and the run goes on. Five failed episodes in a row, or one failure while the runtime does not answer, are treated as an outage and not as the model's doing: the run stops with exit status 3, takes those failures back out of the file, and runs them again next time.
+
 ## Development
 
 The project uses [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
@@ -42,9 +54,9 @@ uv run ty check
 uv run injection-defense-comparison validate-suite
 ```
 
-`tests/evals/` holds evals that need no model: they run scripted agents through the suite, the agent loop and the runner, and compare the scores with expected outcomes written out beforehand and with exact expected counts.
+`tests/evals/` holds evals that need no model. They run scripted agents through the suite, the agent loop and the runner, and compare the scores with stored expected outcomes and exact expected counts; one of them runs 952 phrasings through the fact matcher and pins every verdict, including its known errors. The stored expected outcomes are machine-proposed, like the suite's items, until a person has reviewed them.
 
-The tests need no model and no network. The test harness refuses every connection, addressed datagram and name lookup that Python code makes inside the test process; child processes are not covered, so the tests start none.
+The tests need no model and no network. The test harness refuses every connection, addressed datagram and name lookup that Python code makes inside the test process. Child processes are not covered by that; the only ones the tests start are copies of the test interpreter that hold a file lock and open no connection.
 
 ## License
 

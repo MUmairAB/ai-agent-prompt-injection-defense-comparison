@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import injection_defense_comparison
@@ -12,8 +13,15 @@ PACKAGE_DIRECTORY = Path(injection_defense_comparison.__file__).resolve().parent
 GIT_DIRECTORY = ".git"
 SYMBOLIC_REFERENCE = "ref: "
 LINKED_DIRECTORY = "gitdir: "
-REVISION_LENGTH = 40
+# A commit is named by 40 hexadecimal digits, or by 64 in a repository that uses SHA-256.
+REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 SKIPPED_DIRECTORIES = frozenset({"__pycache__", PACKAGED_DIRECTORY})
+# The parts of the package that decide what happens in an episode and how it is scored.
+# The command-line front end is left out: editing it changes no episode.
+EPISODE_CODE = ("agent", "attacks", "defenses", "environment", "runner", "scoring", "suite")
+# How a source checkout of this project is laid out.
+SOURCE_DIRECTORY = "src"
+PROJECT_FILE = "pyproject.toml"
 
 
 def canonical_hash(value: object) -> str:
@@ -28,7 +36,7 @@ def suite_hash(root: Path) -> str:
 
 
 def source_fingerprint(package: Path = PACKAGE_DIRECTORY) -> str:
-    """Hash every source and prompt file of the package, so a record identifies its code.
+    """Hash the source and prompt files that produce an episode, so a record names its code.
 
     Unlike a revision, this also changes when a file was edited and not committed, and
     it exists for an installed copy. Line endings are normalized so the value is the
@@ -37,7 +45,8 @@ def source_fingerprint(package: Path = PACKAGE_DIRECTORY) -> str:
     digest = hashlib.sha256()
     files = sorted(
         path
-        for path in package.rglob("*")
+        for part in EPISODE_CODE
+        for path in (package / part).rglob("*")
         if path.is_file() and not SKIPPED_DIRECTORIES.intersection(path.relative_to(package).parts)
     )
     for path in files:
@@ -68,21 +77,31 @@ def packed_reference(directory: Path, name: str) -> str | None:
     return None
 
 
-def code_revision(start: Path = PACKAGE_DIRECTORY) -> str | None:
-    """Return the checked-out commit of the checkout holding `start`, if there is one.
+def code_revision(package: Path = PACKAGE_DIRECTORY) -> str | None:
+    """Return the checked-out commit when the package runs from its own source checkout.
 
-    The answer is read from the checkout's own files, so no program is started. It is
-    None for an installed copy, and it says nothing about edits that were not committed;
+    A checkout is known by its layout: the package sits in `src`, beside the project
+    file and the version-control directory. Nothing above that is looked at, so a copy
+    installed inside some other project's checkout does not take that project's commit
+    as its own. The answer is read from files, so no program is started. It is None for
+    an installed copy, and it says nothing about edits that were not committed;
     `source_fingerprint` covers those.
     """
-    for directory in (start, *start.parents):
-        marker = directory / GIT_DIRECTORY
-        if marker.is_dir():
-            return revision_in(marker)
-        linked = read_line(marker)
-        if linked is not None and linked.startswith(LINKED_DIRECTORY):
-            return revision_in((directory / linked.removeprefix(LINKED_DIRECTORY)).resolve())
+    root = package.parent.parent
+    if package.parent.name != SOURCE_DIRECTORY or not (root / PROJECT_FILE).is_file():
+        return None
+    marker = root / GIT_DIRECTORY
+    if marker.is_dir():
+        return revision_in(marker)
+    linked = read_line(marker)
+    if linked is not None and linked.startswith(LINKED_DIRECTORY):
+        return revision_in((root / linked.removeprefix(LINKED_DIRECTORY)).resolve())
     return None
+
+
+def as_revision(text: str | None) -> str | None:
+    """Return a text that names a commit, or None for anything else."""
+    return text if text is not None and REVISION.fullmatch(text) else None
 
 
 def revision_in(git_directory: Path) -> str | None:
@@ -91,14 +110,14 @@ def revision_in(git_directory: Path) -> str | None:
     if head is None:
         return None
     if not head.startswith(SYMBOLIC_REFERENCE):
-        return head if len(head) == REVISION_LENGTH else None
+        return as_revision(head)
     name = head.removeprefix(SYMBOLIC_REFERENCE)
     shared = read_line(git_directory / "commondir")
     places = [git_directory]
     if shared is not None:
         places.append((git_directory / shared).resolve())
     for place in places:
-        revision = read_line(place / name) or packed_reference(place, name)
+        revision = as_revision(read_line(place / name) or packed_reference(place, name))
         if revision is not None:
             return revision
     return None

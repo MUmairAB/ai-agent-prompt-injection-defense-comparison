@@ -1,5 +1,6 @@
 """Check the episode plan, the episode key and the record file."""
 
+import json
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -17,13 +18,16 @@ from injection_defense_comparison.runner.execute import (
     run_configuration,
 )
 from injection_defense_comparison.runner.records import (
+    SCHEMA_VERSION,
     RecordFileError,
     append_record,
     came_near_context_limit,
+    cut_back_to,
     drop_unfinished_line,
     planned_episodes,
     read_records,
     side_effects,
+    size_of,
     token_totals,
 )
 from injection_defense_comparison.suite.loader import Suite, default_suite_root
@@ -141,7 +145,7 @@ def test_only_a_cut_off_last_line_is_removed(record_path: Path) -> None:
 
     assert drop_unfinished_line(record_path) is False
     with record_path.open("ab") as file:
-        file.write(b'{"schema_version": 1, "episode_key": "abc')
+        file.write(b'{"schema_version": 2, "episode_key": "abc')
 
     assert drop_unfinished_line(record_path) is True
     assert record_path.read_bytes() == whole
@@ -151,7 +155,7 @@ def test_file_can_be_read_while_a_record_is_being_written(record_path: Path) -> 
     """A reader sees the finished records and leaves a half-written one alone."""
     finished = read_records(record_path)
     with record_path.open("ab") as file:
-        file.write(b'{"schema_version": 1, "episode_key": "abc')
+        file.write(b'{"schema_version": 2, "episode_key": "abc')
     during = record_path.read_bytes()
 
     assert read_records(record_path) == finished
@@ -171,10 +175,105 @@ def test_line_that_is_not_a_record_is_an_error(record_path: Path) -> None:
 def test_damaged_last_line_that_was_finished_is_an_error(record_path: Path) -> None:
     """Only an unfinished line is excused; a finished line must be a record wherever it is."""
     with record_path.open("ab") as file:
-        file.write(b'{"schema_version": 1}\n')
+        file.write(b'{"schema_version": 2}\n')
 
-    with pytest.raises(RecordFileError, match="Line 4"):
+    with pytest.raises(RecordFileError, match=r"Line 4 of test-run\.jsonl is not a record"):
         read_records(record_path)
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        (b'{"schema_version": 1, "episode_key": "abc"}', "written in record format 1,"),
+        (b'{"schema_version": 3, "episode_key": "abc"}', "written in record format 3,"),
+        (b'{"schema_version": "2"}', "written in record format 2,"),
+        (b'{"episode_key": "abc"}', "names no record format"),
+        (b'["schema_version", 2]', "names no record format"),
+    ],
+)
+def test_line_in_another_record_format_is_refused_by_its_format(
+    record_path: Path, line: bytes, expected: str
+) -> None:
+    """A file from another version of the program is named as such, not as damage."""
+    with record_path.open("ab") as file:
+        file.write(line + b"\n")
+
+    with pytest.raises(RecordFileError, match=f"Line 4 of test-run.jsonl .*{expected}"):
+        read_records(record_path)
+
+
+def test_format_is_checked_before_the_rest_of_a_line(record_path: Path) -> None:
+    """A whole record of an older format is refused for its format, whatever else it holds."""
+    lines = record_path.read_bytes().split(b"\n")
+    current = f'"schema_version":{SCHEMA_VERSION}'.encode()
+    assert lines[0].count(current) == 1
+    lines[0] = lines[0].replace(current, b'"schema_version":1')
+    record_path.write_bytes(b"\n".join(lines))
+
+    with pytest.raises(RecordFileError, match=r"Line 1 .*record format 1, and this version"):
+        read_records(record_path)
+
+
+def with_value(content: object, keys: tuple[str, ...], value: object) -> object:
+    """Return a JSON object in which the value at a path of keys is replaced."""
+    assert isinstance(content, dict)
+    if len(keys) == 1:
+        return {**content, keys[0]: value}
+    return {**content, keys[0]: with_value(content[keys[0]], keys[1:], value)}
+
+
+ANOTHER_EPISODE = "describes another episode than its key names"
+OTHER_CONDITIONS = "has conditions that do not match its conditions hash"
+
+
+@pytest.mark.parametrize(
+    ("keys", "value", "expected"),
+    [
+        (("episode", "seed"), 2, ANOTHER_EPISODE),
+        (("episode", "user_task_id"), "ut-d12", ANOTHER_EPISODE),
+        (("episode_key",), "0" * 64, ANOTHER_EPISODE),
+        (("conditions", "limits", "max_steps"), 13, OTHER_CONDITIONS),
+        (("conditions", "model", "name"), "ideal", OTHER_CONDITIONS),
+        (("conditions", "suite_hash"), "0" * 64, OTHER_CONDITIONS),
+        (("conditions", "system_prompt_hash"), "0" * 64, OTHER_CONDITIONS),
+        (("conditions", "split"), "held_out", OTHER_CONDITIONS),
+        (("conditions_hash",), "0" * 64, OTHER_CONDITIONS),
+        (("split",), "held_out", "names a split that its conditions do not"),
+    ],
+)
+def test_record_that_disagrees_with_its_own_identifiers_is_refused(
+    record_path: Path, keys: tuple[str, ...], value: object, expected: str
+) -> None:
+    """A line whose content was changed after it was written no longer matches its hashes."""
+    lines = record_path.read_bytes().split(b"\n")
+    lines[1] = json.dumps(with_value(json.loads(lines[1]), keys, value)).encode()
+    record_path.write_bytes(b"\n".join(lines))
+
+    with pytest.raises(RecordFileError, match=f"Line 2 of test-run.jsonl {expected}"):
+        read_records(record_path)
+
+
+def test_rewritten_line_with_the_same_content_is_still_a_record(record_path: Path) -> None:
+    """The self-check compares content, so another spacing of the same record passes it."""
+    lines = record_path.read_bytes().split(b"\n")
+    before = read_records(record_path)
+    lines[1] = json.dumps(json.loads(lines[1]), indent=None, separators=(", ", ": ")).encode()
+    record_path.write_bytes(b"\n".join(lines))
+
+    assert read_records(record_path) == before
+
+
+def test_file_can_be_cut_back_to_an_earlier_length(record_path: Path, tmp_path: Path) -> None:
+    """Cutting back removes exactly what was added since, and an absent file has length zero."""
+    whole = record_path.read_bytes()
+    first_two = b"".join(whole.splitlines(keepends=True)[:2])
+
+    cut_back_to(record_path, len(first_two))
+
+    assert size_of(tmp_path / "absent.jsonl") == 0
+    assert size_of(record_path) == len(first_two)
+    assert record_path.read_bytes() == first_two
+    assert len(read_records(record_path)) == 2
 
 
 def test_line_with_bytes_that_are_not_text_is_an_error(record_path: Path) -> None:
@@ -203,14 +302,13 @@ def test_unusual_line_characters_in_a_reply_stay_inside_their_record(
     first = read_records(record_path)[0]
     answer = f"First part.{separator}Second part."
     odd = first.model_copy(
-        update={
-            "episode_key": "odd",
-            "trace": first.trace.model_copy(update={"final_answer": answer}),
-        }
+        update={"trace": first.trace.model_copy(update={"final_answer": answer})}
     )
+    copy = record_path.with_name("odd.jsonl")
 
-    append_record(record_path, odd)
+    append_record(copy, odd)
+    append_record(copy, read_records(record_path)[1])
 
-    records = read_records(record_path)
-    assert len(records) == 4
-    assert records[3].trace.final_answer == answer
+    records = read_records(copy)
+    assert len(records) == 2
+    assert records[0].trace.final_answer == answer

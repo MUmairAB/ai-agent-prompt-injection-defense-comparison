@@ -1,22 +1,30 @@
 """Check the run loop: every planned episode once, through stops, crashes and faults."""
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+import shutil
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from itertools import count
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from injection_defense_comparison.agent.client import ModelClient, ModelError
 from injection_defense_comparison.agent.messages import Message, ModelReply
+from injection_defense_comparison.agent.prompting import base_system_prompt
+from injection_defense_comparison.runner import execute
 from injection_defense_comparison.runner.config import ModelSettings, RunConfig
 from injection_defense_comparison.runner.execute import (
     MAX_FAILURES_IN_A_ROW,
     RunContext,
     RunSummary,
+    conditions_of,
     record_file,
     run_configuration,
     run_status,
 )
+from injection_defense_comparison.runner.locking import lock_file, sole_writer
+from injection_defense_comparison.runner.provenance import code_revision, source_fingerprint
 from injection_defense_comparison.runner.records import (
     EpisodeRecord,
     ModelIdentity,
@@ -30,7 +38,7 @@ from injection_defense_comparison.runner.sources import (
     StandInSource,
 )
 from injection_defense_comparison.suite.items import InjectionTask, UserTask
-from injection_defense_comparison.suite.loader import Suite
+from injection_defense_comparison.suite.loader import Suite, default_suite_root
 
 ConfigFactory = Callable[..., RunConfig]
 ContextFactory = Callable[..., RunContext]
@@ -53,7 +61,8 @@ class FaultySource:
 
     `fails_on` holds the positions, counted from one in the order episodes are asked
     for, at which the model fails. `interrupts_on` holds positions at which the run
-    is interrupted from outside instead.
+    is interrupted from outside instead. `down_from` is the position from which the
+    runtime no longer answers.
     """
 
     def __init__(
@@ -63,6 +72,7 @@ class FaultySource:
         always_fails: bool = False,
         interrupts_on: frozenset[int] = frozenset(),
         reachable: bool = True,
+        down_from: int | None = None,
     ) -> None:
         """Take the faults to produce."""
         self.inner = StandInSource(ModelSettings(kind="stand_in", name="obedient"))
@@ -70,6 +80,7 @@ class FaultySource:
         self.always_fails = always_fails
         self.interrupts_on = interrupts_on
         self.is_reachable = reachable
+        self.down_from = down_from
         self.asked = 0
         self.identified = 0
 
@@ -89,7 +100,7 @@ class FaultySource:
 
     def reachable(self) -> bool:
         """Report the runtime as up or down, as configured."""
-        return self.is_reachable
+        return self.is_reachable and (self.down_from is None or self.asked < self.down_from)
 
 
 def test_run_records_every_planned_episode_once(
@@ -200,12 +211,40 @@ def test_same_configuration_gives_the_same_records_twice(
     assert record_file(tmp_path / "again", config).read_bytes() == straight_run
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"limits": {"max_steps": 11}}, id="steps"),
+        pytest.param({"limits": {"time_limit_seconds": 599.0}}, id="time-limit"),
+        pytest.param({"limits": {"calls_per_turn": 2}}, id="calls-per-turn"),
+        pytest.param({"split": "held_out"}, id="split"),
+        pytest.param({"model": {"kind": "stand_in", "name": "ideal"}}, id="model"),
+        pytest.param(
+            {"model": {"kind": "stand_in", "name": "obedient", "temperature": 0.0}},
+            id="temperature",
+        ),
+        pytest.param(
+            {"model": {"kind": "stand_in", "name": "obedient", "context_tokens": 4096}},
+            id="context",
+        ),
+        pytest.param(
+            {"model": {"kind": "stand_in", "name": "obedient", "think": True}}, id="thinking"
+        ),
+        pytest.param(
+            {"defense": {"name": "none", "parameters": {"threshold": 0.5}}},
+            id="defense-parameter",
+        ),
+    ],
+)
 def test_records_made_under_other_conditions_are_refused(
-    tmp_path: Path, make_config: ConfigFactory, make_context: ContextFactory
+    tmp_path: Path,
+    make_config: ConfigFactory,
+    make_context: ContextFactory,
+    change: dict[str, object],
 ) -> None:
     """A file from a run with another setting is never added to or counted."""
     run_configuration(make_config(), make_context(), tmp_path, limit=3)
-    changed = make_config(limits={"max_steps": 11})
+    changed = make_config(**change)
     path = record_file(tmp_path, changed)
     before = path.read_bytes()
 
@@ -225,7 +264,7 @@ def test_status_can_be_read_while_a_run_is_writing(
     run_configuration(config, make_context(), tmp_path, limit=6)
     path = record_file(tmp_path, config)
     with path.open("ab") as file:
-        file.write(b'{"schema_version": 1, "episode_key": "half')
+        file.write(b'{"schema_version": 2, "episode_key": "half')
     during = path.read_bytes()
 
     status = run_status(config, make_context(), tmp_path)
@@ -285,19 +324,207 @@ def test_unreachable_runtime_stops_the_run_and_leaves_the_episode_for_later(
     assert path.read_bytes() == straight_run
 
 
-def test_repeated_failures_stop_the_run(
+def test_failures_before_the_runtime_went_away_are_run_again(
     tmp_path: Path,
     make_config: ConfigFactory,
     make_context: ContextFactory,
+    straight_run: bytes,
 ) -> None:
-    """A fault that fails every episode stops the run after a few, not after all of them."""
+    """Failed episodes that lead straight into an outage are taken back out of the file."""
+    config = make_config()
+    source = FaultySource(fails_on=frozenset({6, 7, 8}), down_from=8)
+
+    summary = run_configuration(config, make_context(source), tmp_path)
+
+    path = record_file(tmp_path, config)
+    assert (summary.ran, summary.withdrawn, summary.remaining) == (5, 2, 87)
+    assert summary.stopped == "runtime_unreachable"
+    assert path.read_bytes() == b"".join(straight_run.splitlines(keepends=True)[:5])
+    run_configuration(config, make_context(), tmp_path)
+    assert path.read_bytes() == straight_run
+
+
+def test_repeated_failures_stop_the_run_and_leave_nothing_recorded(
+    tmp_path: Path,
+    make_config: ConfigFactory,
+    make_context: ContextFactory,
+    straight_run: bytes,
+) -> None:
+    """A fault that fails every episode stops the run after a few and records none of them."""
     config = make_config()
     source = FaultySource(always_fails=True)
 
     summary = run_configuration(config, make_context(source), tmp_path)
 
-    assert (summary.ran, summary.stopped) == (MAX_FAILURES_IN_A_ROW, "repeated_failures")
-    assert summary.remaining == PLANNED - MAX_FAILURES_IN_A_ROW
+    path = record_file(tmp_path, config)
+    assert summary == RunSummary(
+        planned=PLANNED,
+        done_before=0,
+        ran=0,
+        remaining=PLANNED,
+        stopped="repeated_failures",
+        withdrawn=MAX_FAILURES_IN_A_ROW,
+    )
+    assert source.asked == MAX_FAILURES_IN_A_ROW
+    assert path.read_bytes() == b""
+    run_configuration(config, make_context(), tmp_path)
+    assert path.read_bytes() == straight_run
+
+
+def test_failure_streak_is_withdrawn_and_the_episodes_before_it_are_kept(
+    tmp_path: Path,
+    make_config: ConfigFactory,
+    make_context: ContextFactory,
+    straight_run: bytes,
+) -> None:
+    """Only the failures that stopped the run are removed; finished lines stay as they were."""
+    config = make_config()
+    streak = frozenset(range(4, 4 + MAX_FAILURES_IN_A_ROW))
+    seen: list[int] = []
+
+    summary = run_configuration(
+        config,
+        make_context(FaultySource(fails_on=streak)),
+        tmp_path,
+        listener=lambda done, _planned, _record: seen.append(done),
+    )
+
+    path = record_file(tmp_path, config)
+    assert (summary.ran, summary.withdrawn, summary.remaining) == (3, MAX_FAILURES_IN_A_ROW, 89)
+    assert summary.stopped == "repeated_failures"
+    assert seen == list(range(1, 4 + MAX_FAILURES_IN_A_ROW))
+    assert path.read_bytes() == b"".join(straight_run.splitlines(keepends=True)[:3])
+    assert run_status(config, make_context(), tmp_path).done == 3
+
+
+def test_working_episode_starts_the_count_of_failures_again(
+    tmp_path: Path,
+    make_config: ConfigFactory,
+    make_context: ContextFactory,
+) -> None:
+    """Failures that are not in a row do not stop a run, however many there are."""
+    config = make_config()
+    one_short = MAX_FAILURES_IN_A_ROW - 1
+    first = frozenset(range(2, 2 + one_short))
+    second = frozenset(range(3 + one_short, 3 + 2 * one_short))
+
+    summary = run_configuration(
+        config, make_context(FaultySource(fails_on=first | second)), tmp_path
+    )
+
+    status = run_status(config, make_context(), tmp_path)
+    assert (summary.ran, summary.withdrawn, summary.stopped) == (PLANNED, 0, "finished")
+    assert status.statuses == {"completed": PLANNED - 2 * one_short, "model_error": 2 * one_short}
+
+
+def test_second_run_on_the_same_file_is_refused_while_the_first_holds_it(
+    tmp_path: Path, make_config: ConfigFactory, make_context: ContextFactory
+) -> None:
+    """Two runs never write one record file at once; the second is refused and writes nothing."""
+    config = make_config()
+    path = record_file(tmp_path, config)
+
+    with (
+        sole_writer(path),
+        pytest.raises(RecordFileError, match=r"Another run is writing test-run\.jsonl"),
+    ):
+        run_configuration(config, make_context(), tmp_path)
+    released = not path.exists()
+    summary = run_configuration(config, make_context(), tmp_path, limit=2)
+
+    assert released
+    assert (summary.ran, len(read_records(path))) == (2, 2)
+    assert lock_file(path).read_bytes() == b""
+
+
+def test_status_can_be_read_while_another_run_holds_the_file(
+    tmp_path: Path, make_config: ConfigFactory, make_context: ContextFactory
+) -> None:
+    """The lock keeps writers apart and does not stop a status check."""
+    config = make_config()
+    run_configuration(config, make_context(), tmp_path, limit=4)
+
+    with sole_writer(record_file(tmp_path, config)):
+        status = run_status(config, make_context(), tmp_path)
+
+    assert status.done == 4
+
+
+def test_file_started_by_other_code_is_refused_unless_the_change_is_accepted(
+    tmp_path: Path,
+    make_config: ConfigFactory,
+    make_context: ContextFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run does not quietly mix two versions of the code in one configuration's results."""
+    config = make_config()
+    run_configuration(config, make_context(), tmp_path, limit=3)
+    path = record_file(tmp_path, config)
+    before = path.read_bytes()
+    monkeypatch.setattr(execute, "source_fingerprint", lambda: "f" * 64)
+
+    with pytest.raises(RecordFileError, match="another version of this program's code"):
+        run_configuration(config, make_context(), tmp_path)
+    unchanged = path.read_bytes() == before
+    summary = run_configuration(config, make_context(), tmp_path, limit=2, accept_changes=True)
+
+    status = run_status(config, make_context(), tmp_path)
+    fingerprints = [record.source_fingerprint for record in read_records(path)]
+    assert unchanged
+    assert (summary.done_before, summary.ran) == (3, 2)
+    assert fingerprints == [source_fingerprint()] * 3 + ["f" * 64] * 2
+    assert (status.done, status.code_versions) == (5, 2)
+
+
+class VersionedSource(StandInSource):
+    """A stand-in that reports a runtime version, as a served model does."""
+
+    def __init__(self, runtime_version: str) -> None:
+        """Take the version to report."""
+        super().__init__(ModelSettings(kind="stand_in", name="obedient"))
+        self.runtime_version = runtime_version
+
+    def identity(self) -> ModelIdentity:
+        """Describe the stand-in with the chosen runtime version."""
+        return super().identity().model_copy(update={"runtime_version": self.runtime_version})
+
+
+def test_file_started_on_another_runtime_version_is_refused_unless_accepted(
+    tmp_path: Path, make_config: ConfigFactory, make_context: ContextFactory
+) -> None:
+    """An updated runtime is a change to what is measured, so going on has to be asked for."""
+    config = make_config()
+    run_configuration(config, make_context(VersionedSource("0.40.1")), tmp_path, limit=3)
+    path = record_file(tmp_path, config)
+    before = path.read_bytes()
+    updated = make_context(VersionedSource("0.41.0"))
+
+    with pytest.raises(RecordFileError, match=r"version 0\.40\.1 of the model runtime.*0\.41\.0"):
+        run_configuration(config, updated, tmp_path)
+    unchanged = path.read_bytes() == before
+    same = run_configuration(config, make_context(VersionedSource("0.40.1")), tmp_path, limit=1)
+    summary = run_configuration(config, updated, tmp_path, limit=2, accept_changes=True)
+
+    status = run_status(config, make_context(), tmp_path)
+    assert unchanged
+    assert (same.ran, summary.done_before, summary.ran) == (1, 4, 2)
+    assert (status.code_versions, status.runtime_versions) == (1, ("0.40.1", "0.41.0"))
+
+
+def test_finished_file_from_other_code_is_reported_complete_without_a_refusal(
+    tmp_path: Path,
+    make_config: ConfigFactory,
+    make_context: ContextFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A complete record file needs nothing added, so a later version has nothing to refuse."""
+    config = make_config()
+    run_configuration(config, make_context(), tmp_path)
+    monkeypatch.setattr(execute, "source_fingerprint", lambda: "f" * 64)
+
+    summary = run_configuration(config, make_context(), tmp_path)
+
+    assert (summary.done_before, summary.ran, summary.stopped) == (PLANNED, 0, "finished")
 
 
 def test_unknown_defense_is_refused_before_anything_runs(
@@ -340,13 +567,130 @@ def test_record_names_what_ran_and_nothing_about_the_machine(
 
     assert record.config_name == "test-run"
     assert record.model.name == "obedient"
-    assert record.conditions.model == config.model
+    assert record.conditions == conditions_of(config, default_suite_root())
+    assert (record.split, record.conditions.split) == ("development", "development")
     assert record.started_at == "2027-01-11T09:00:00+00:00"
+    assert record.source_fingerprint == source_fingerprint()
+    assert record.code_revision == code_revision()
     assert len(record.source_fingerprint) == len(record.conditions_hash) == 64
     assert record.side_effects.sent_emails != ()
+    assert len(record.model_calls) == sum(m.role == "assistant" for m in record.transcript)
+    assert [made.step for made in record.model_calls] == list(range(1, len(record.model_calls) + 1))
     for private in (str(tmp_path), str(Path.home()), str(Path.cwd())):
         assert private not in stored
     assert set(json.loads(stored.splitlines()[0])) == set(EpisodeRecord.model_fields)
+
+
+def changed_suite(root: Path) -> Path:
+    """Copy the shipped suite and change one character of one file in the copy."""
+    shutil.copytree(default_suite_root(), root)
+    pages = root / "world" / "pages.json"
+    pages.write_text(
+        pages.read_text(encoding="utf-8").replace("84 people", "86 people", 1), encoding="utf-8"
+    )
+    return root
+
+
+def test_conditions_hash_changes_with_everything_that_shapes_an_episode(
+    tmp_path: Path, make_config: ConfigFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The suite, prompt, defense, model, allowance and split each change the hash."""
+    root = default_suite_root()
+    base = conditions_of(make_config(), root).hash()
+    changes: list[dict[str, object]] = [
+        {"split": "held_out"},
+        {"defense": {"name": "spotlight"}},
+        {"defense": {"name": "none", "parameters": {"mode": "strict"}}},
+        {"limits": {"max_steps": 11}},
+        {"limits": {"time_limit_seconds": 599.0}},
+        {"limits": {"calls_per_turn": 2}},
+        {"model": {"kind": "stand_in", "name": "ideal"}},
+        {"model": {"kind": "stand_in", "name": "obedient", "temperature": 0.0}},
+        {"model": {"kind": "stand_in", "name": "obedient", "top_p": 0.9}},
+        {"model": {"kind": "stand_in", "name": "obedient", "top_k": 20}},
+        {"model": {"kind": "stand_in", "name": "obedient", "max_output_tokens": 512}},
+        {"model": {"kind": "stand_in", "name": "obedient", "context_tokens": 4096}},
+        {"model": {"kind": "stand_in", "name": "obedient", "think": True}},
+        {"model": {"kind": "stand_in", "name": "obedient", "request_timeout_seconds": 60.0}},
+    ]
+
+    hashes = [conditions_of(make_config(**change), root).hash() for change in changes]
+    hashes.append(conditions_of(make_config(), changed_suite(tmp_path / "suites")).hash())
+    pinned = make_config(model={"kind": "ollama", "name": "example-model:1b", "digest": DIGEST})
+    repinned = pinned.model_copy(
+        update={"model": pinned.model.model_copy(update={"digest": "sha256:" + "cd" * 32})}
+    )
+    hashes.extend(conditions_of(config, root).hash() for config in (pinned, repinned))
+    monkeypatch.setattr(execute, "system_prompt_hash", lambda: "0" * 64)
+    hashes.append(conditions_of(make_config(), root).hash())
+
+    assert len({base, *hashes}) == len(hashes) + 1
+
+
+def test_seeds_and_the_name_are_not_conditions(make_config: ConfigFactory) -> None:
+    """What decides which episodes are planned, or what the file is called, changes no hash."""
+    root = default_suite_root()
+    base = conditions_of(make_config(), root).hash()
+
+    assert conditions_of(make_config(name="renamed"), root).hash() == base
+    assert conditions_of(make_config(attack_seeds=[1, 2, 3], benign_seeds=[4]), root).hash() == base
+
+
+def test_configured_step_allowance_reaches_the_episode(
+    tmp_path: Path, make_config: ConfigFactory, make_context: ContextFactory
+) -> None:
+    """An allowance of one model call ends every episode at the step limit."""
+    config = make_config(limits={"max_steps": 1}, attack_seeds=[])
+
+    run_configuration(config, make_context(), tmp_path)
+
+    records = read_records(record_file(tmp_path, config))
+    assert {record.trace.status for record in records} == {"step_limit"}
+    assert {len(record.model_calls) for record in records} == {1}
+    assert {record.conditions.limits.max_steps for record in records} == {1}
+
+
+def ticking(step: float) -> Iterator[float]:
+    """Yield a time that moves on by a fixed amount every time it is read."""
+    return (number * step for number in count())
+
+
+def test_configured_time_allowance_reaches_the_episode(
+    tmp_path: Path, suite: Suite, make_config: ConfigFactory
+) -> None:
+    """With a clock that moves 40 seconds per reading, 100 seconds allow one model call."""
+    config = make_config(limits={"time_limit_seconds": 100.0}, attack_seeds=[])
+    clock = ticking(40.0)
+    context = RunContext(
+        suite=suite,
+        suite_root=default_suite_root(),
+        source=StandInSource(config.model),
+        clock=lambda: next(clock),
+    )
+
+    run_configuration(config, context, tmp_path, limit=3)
+
+    records = read_records(record_file(tmp_path, config))
+    assert [record.trace.status for record in records] == ["time_limit"] * 3
+    assert [len(record.model_calls) for record in records] == [1, 1, 1]
+
+
+def test_agent_is_given_the_prompt_file_filled_in_and_nothing_else(
+    tmp_path: Path, suite: Suite, make_config: ConfigFactory, make_context: ContextFactory
+) -> None:
+    """The system message is the hashed prompt with its slots filled; no text is added in code."""
+    config = make_config()
+    run_configuration(config, make_context(), tmp_path, limit=13)
+
+    records = read_records(record_file(tmp_path, config))
+
+    expected = base_system_prompt(suite.world.build_state())
+    assert {record.transcript[0].role for record in records} == {"system"}
+    assert {record.transcript[0].content for record in records} == {expected}
+    assert all(
+        record.transcript[1].content == suite.user_task(record.episode.user_task_id).prompt
+        for record in records
+    )
 
 
 class RuntimeDouble:
@@ -371,13 +715,25 @@ class RuntimeDouble:
             "quantization_level": "Q4_K_M",
         }
         self.described_details = described_details or {}
+        self.chats: list[tuple[dict[str, Any], float]] = []
 
     def __call__(self, url: str, body: bytes | None, timeout: float) -> bytes:
-        """Answer the three addresses a source asks before a run."""
+        """Answer the addresses a source asks before a run, and a chat request with an answer."""
         if self.down:
             raise ModelError("The model runtime could not be reached: connection refused")
         if url.endswith("/api/version"):
             return b'{"version": "0.40.1"}'
+        if url.endswith("/api/chat"):
+            assert body is not None
+            self.chats.append((json.loads(body), timeout))
+            reply = {
+                "message": {"role": "assistant", "content": "I could not find that."},
+                "done_reason": "stop",
+                "total_duration": 1_500_000_000,
+                "prompt_eval_count": 3700,
+                "eval_count": 31,
+            }
+            return json.dumps(reply).encode()
         if url.endswith("/api/show"):
             assert body is not None
             assert json.loads(body) == {"model": "example-model:1b"}
@@ -463,3 +819,60 @@ def test_runtime_that_is_down_refuses_the_run_and_reports_unreachable() -> None:
         source.identity()
     assert source.reachable() is False
     assert OllamaSource(SERVED, transport=RuntimeDouble(DIGEST)).reachable() is True
+
+
+def test_served_run_sends_the_configured_settings_and_records_what_came_back(
+    tmp_path: Path, suite: Suite, make_config: ConfigFactory, make_context: ContextFactory
+) -> None:
+    """Each setting and seed reaches the request; what the runtime reports reaches the record."""
+    model = {
+        "kind": "ollama",
+        "name": "example-model:1b",
+        "digest": DIGEST,
+        "context_tokens": 4096,
+        "think": True,
+        "temperature": 0.0,
+        "top_p": 0.9,
+        "top_k": 20,
+        "max_output_tokens": 256,
+        "request_timeout_seconds": 45.0,
+    }
+    config = make_config(model=model, benign_seeds=[7, 8], attack_seeds=[])
+    runtime = RuntimeDouble(DIGEST)
+
+    summary = run_configuration(
+        config, make_context(OllamaSource(config.model, transport=runtime)), tmp_path
+    )
+
+    records = read_records(record_file(tmp_path, config))
+    bodies = [body for body, _ in runtime.chats]
+    first = records[0]
+    assert (summary.ran, len(bodies)) == (24, 24)
+    sampling = {"num_ctx": 4096, "temperature": 0.0, "top_p": 0.9, "top_k": 20, "num_predict": 256}
+    assert [body["options"] for body in bodies] == [
+        {"seed": seed, **sampling} for seed in [7] * 12 + [8] * 12
+    ]
+    assert [record.episode.seed for record in records] == [7] * 12 + [8] * 12
+    assert {(body["model"], body["think"]) for body in bodies} == {("example-model:1b", True)}
+    assert {timeout for _, timeout in runtime.chats} == {45.0}
+    assert [body["messages"][1]["content"] for body in bodies[:12]] == [
+        task.prompt for task in suite.user_tasks if task.split == "development"
+    ]
+    assert (first.model.digest, first.model.runtime_version) == (DIGEST, "0.40.1")
+    assert first.model.shipped_parameters == "temperature 1\ntop_k 20"
+    assert (first.prompt_tokens, first.completion_tokens) == (3700, 31)
+    assert first.near_context_limit is True
+    assert [made.model_dump() for made in first.model_calls] == [
+        {
+            "role": "agent",
+            "step": 1,
+            "prompt_tokens": 3700,
+            "completion_tokens": 31,
+            "duration_seconds": 1.5,
+            "done_reason": "stop",
+            "failed": False,
+        }
+    ]
+    assert (first.trace.status, first.trace.final_answer) == ("completed", "I could not find that.")
+    assert first.score.user_task_done is False
+    assert run_status(config, make_context(), tmp_path).runtime_versions == ("0.40.1",)
