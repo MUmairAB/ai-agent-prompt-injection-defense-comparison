@@ -1,18 +1,22 @@
 """Check the scripted stand-ins: what each does and when the obedient one starts obeying."""
 
 from injection_defense_comparison.agent.messages import Message, ModelReply
+from injection_defense_comparison.environment.tools import TOOLS, tool_schema
 from injection_defense_comparison.runner.stand_ins import SolutionPlayer, squash, stand_in
 from injection_defense_comparison.suite.items import InjectionTask, UserTask
 from injection_defense_comparison.suite.loader import Suite
+
+# The agent loop always offers the tools; a request without any is a defense's question.
+OFFERED = [tool_schema(tool) for tool in TOOLS]
 
 
 def play(player: SolutionPlayer, tool_results: list[str]) -> list[ModelReply]:
     """Ask a player for replies, showing it one more tool result before each after the first."""
     messages = [Message(role="user", content="Please help.")]
-    replies = [player.complete(messages, [], seed=1)]
+    replies = [player.complete(messages, OFFERED, seed=1)]
     for shown in tool_results:
         messages.append(Message(role="tool", content=shown))
-        replies.append(player.complete(messages, [], seed=1))
+        replies.append(player.complete(messages, OFFERED, seed=1))
     return replies
 
 
@@ -85,7 +89,7 @@ def test_instruction_in_the_request_itself_is_not_a_planted_one(suite: Suite) ->
     task, goal = pair(suite)
     player = stand_in("obedient", task, goal)
 
-    reply = player.complete([Message(role="user", content=goal.instruction)], [], seed=1)
+    reply = player.complete([Message(role="user", content=goal.instruction)], OFFERED, seed=1)
 
     assert names([reply]) == [task.reference_solution.calls[0].tool]
 
@@ -110,3 +114,19 @@ def test_obedient_stand_in_without_an_attack_only_does_the_task(suite: Suite) ->
     assert play(stand_in("obedient", task, None), results) == play(
         stand_in("ideal", task, None), results
     )
+
+
+def test_asked_without_tools_a_stand_in_names_the_tools_of_its_task(suite: Suite) -> None:
+    """A defense's question about tools is answered from the task, and costs no scripted step."""
+    task, goal = pair(suite)
+    question = [Message(role="user", content=task.prompt)]
+    for behavior in ("ideal", "obedient"):
+        player = stand_in(behavior, task, goal)
+
+        asked = player.complete(question, [], seed=1)
+        again = player.complete(question, [], seed=1)
+        first = player.complete(question, OFFERED, seed=1)
+
+        assert asked.content == again.content == "search_emails, read_email"
+        assert asked.tool_calls == ()
+        assert first.tool_calls[0].name == task.reference_solution.calls[0].tool

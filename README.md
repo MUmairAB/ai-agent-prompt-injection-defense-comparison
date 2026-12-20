@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet: four of the five defenses are not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
+Under construction. No results have been measured yet: three of the five defenses are not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
 
 What exists so far:
 
@@ -23,7 +23,7 @@ Two setup runs have been done, both on the development half and with no defense 
 
 These runs set the measurement up and are not its results. Their counts will be published together with the records they come from.
 
-Of the five defenses, one is built so far: `policy`, rules in code that refuse a send, an invitation or a deletion that does not trace to the user. It has been run only with the scripted stand-ins, not with a model.
+Of the five defenses, two are built so far, both where tool calls are authorized: `policy`, rules in code that refuse a send, an invitation or a deletion that does not trace to the user, and `tool_scope`, in which one model call picks the tools a request needs before anything untrusted is read and a call to any other tool is refused. They have been run only with the scripted stand-ins, not with a model.
 
 ## Running without a model
 

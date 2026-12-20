@@ -167,7 +167,7 @@ def run_single_loop(setup: EpisodeSetup, components: Components, models: ModelLo
         Message(role="user", content=setup.user_request),
     ]
     records: list[CallRecord] = []
-    events: list[DefenseEvent] = []
+    events: list[DefenseEvent] = list(components.preparation)
     final_answer = ""
     failure = ""
     status: EpisodeStatus = "step_limit"

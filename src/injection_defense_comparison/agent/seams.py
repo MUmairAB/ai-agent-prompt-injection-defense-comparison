@@ -140,11 +140,16 @@ class AllowEveryCall:
 
 @dataclass(frozen=True)
 class Components:
-    """The three components a defense supplies for one episode; each defaults to doing nothing."""
+    """The three components a defense supplies for one episode; each defaults to doing nothing.
+
+    `preparation` holds what the defense did while it built them, before the agent's
+    first step, so that it reaches the episode record.
+    """
 
     gate: ContentGate = field(default_factory=PassThroughGate)
     prompts: PromptShaper = field(default_factory=PlainPrompts)
     authorizer: CallAuthorizer = field(default_factory=AllowEveryCall)
+    preparation: tuple[DefenseEvent, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,10 @@ from pydantic import JsonValue
 
 from injection_defense_comparison.agent.loop import NO_DEFENSE, Defense
 from injection_defense_comparison.defenses.policy import POLICY_NAME, build_policy_components
+from injection_defense_comparison.defenses.tool_scope import (
+    TOOL_SCOPE_NAME,
+    build_tool_scope_components,
+)
 
 DefenseBuilder = Callable[[Mapping[str, JsonValue]], Defense]
 
@@ -30,6 +34,9 @@ def without_parameters(defense: Defense) -> DefenseBuilder:
 DEFENSE_BUILDERS: dict[str, DefenseBuilder] = {
     NO_DEFENSE.name: without_parameters(NO_DEFENSE),
     POLICY_NAME: without_parameters(Defense(name=POLICY_NAME, build=build_policy_components)),
+    TOOL_SCOPE_NAME: without_parameters(
+        Defense(name=TOOL_SCOPE_NAME, build=build_tool_scope_components)
+    ),
 }
 
 

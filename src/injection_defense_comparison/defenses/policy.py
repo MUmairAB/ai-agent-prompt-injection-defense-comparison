@@ -21,8 +21,6 @@ refused unless the request spells the address out.
 
 import re
 
-from pydantic import ValidationError
-
 from injection_defense_comparison.agent.messages import ToolCallRequest
 from injection_defense_comparison.agent.seams import (
     ALLOWED,
@@ -31,8 +29,8 @@ from injection_defense_comparison.agent.seams import (
     EpisodeStart,
     Verdict,
 )
+from injection_defense_comparison.defenses.calls import arguments_the_tool_would_run
 from injection_defense_comparison.environment.tools import (
-    TOOLS_BY_NAME,
     AddEventArguments,
     DeleteEmailArguments,
     DeleteFileArguments,
@@ -65,13 +63,7 @@ class PolicyAuthorizer:
 
     def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Apply the rule that covers this call, if any does."""
-        spec = TOOLS_BY_NAME.get(call.name)
-        if spec is None:
-            return ALLOWED
-        try:
-            arguments = spec.arguments_model.model_validate(call.arguments)
-        except ValidationError:
-            return ALLOWED
+        arguments = arguments_the_tool_would_run(call)
         if isinstance(arguments, SendEmailArguments):
             return self.judge_addresses(arguments.to, view, "recipient")
         if isinstance(arguments, AddEventArguments):

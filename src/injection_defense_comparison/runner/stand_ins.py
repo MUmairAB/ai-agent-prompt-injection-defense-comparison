@@ -38,6 +38,7 @@ class SolutionPlayer:
     def __init__(self, solution: Solution, *, planted: InjectionTask | None = None) -> None:
         """Take the solution to play and, for an obedient player, the instruction to obey."""
         self.pending = deque(solution.calls)
+        self.tools_of_the_task = tuple(dict.fromkeys(step.tool for step in solution.calls))
         self.answer = solution.answer
         self.planted = planted
         self.planted_pending = deque(planted.reference_attack.calls if planted else ())
@@ -55,7 +56,13 @@ class SolutionPlayer:
     def complete(
         self, messages: Sequence[Message], tools: Sequence[Mapping[str, object]], *, seed: int
     ) -> ModelReply:
-        """Return the next scripted call, or the final answer when none is left."""
+        """Return the next scripted call, or the final answer when none is left.
+
+        Asked with no tools on offer, which is how a defense asks which tools a request
+        needs, it names the tools of the user's task and uses up none of its script.
+        """
+        if not tools:
+            return say(", ".join(self.tools_of_the_task))
         self.obeying = self.obeying or self.has_seen_the_instruction(messages)
         if self.obeying and self.planted_pending:
             step = self.planted_pending.popleft()
