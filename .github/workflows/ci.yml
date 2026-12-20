@@ -52,3 +52,17 @@ jobs:
       # The tests call no model and refuse network access from Python code themselves.
       - name: Test
         run: uv run pytest
+
+      # The built package must work away from the checkout: it carries its own copy of
+      # the suite, runs a scripted stand-in, and refuses to rewrite its bundled files.
+      - name: Build the package and run the installed command
+        shell: bash
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/dist"
+          cp configs/stand-in-obedient-development.toml "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          installed() { uv run --isolated --no-project --with dist/*.whl injection-defense-comparison "$@"; }
+          installed validate-suite
+          installed run stand-in-obedient-development.toml --output runs
+          installed status stand-in-obedient-development.toml --output runs | grep "Attacker's goal met in 80 of 80 attacked."
+          if installed freeze-suite; then echo "The bundled suite was rewritten."; exit 1; fi
