@@ -34,6 +34,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.13.7"
           python-version: ${{ matrix.python }}
 
       - name: Install the locked environment
@@ -48,6 +49,6 @@ jobs:
       - name: Type check
         run: uv run ty check
 
-      # The tests call no model and block every socket connection themselves.
+      # The tests call no model and refuse network access from Python code themselves.
       - name: Test
         run: uv run pytest

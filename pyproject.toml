@@ -37,6 +37,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/injection_defense_comparison"]
 
+[tool.hatch.build.targets.sdist]
+# An allow-list, so a file that exists only in a working checkout can never enter the archive.
+only-include = ["src", "tests", "uv.lock"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
@@ -44,7 +48,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 # D enforces a docstring on every module, class and function; T20 keeps stray prints out.
-select = ["B", "D", "E", "F", "I", "N", "PTH", "RUF", "SIM", "T20", "UP", "W"]
+# ANN requires type annotations, BLE forbids catching every exception, ERA flags dead code.
+select = ["ANN", "B", "BLE", "D", "E", "ERA", "F", "I", "N", "PTH", "RUF", "SIM", "T20", "UP", "W"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"

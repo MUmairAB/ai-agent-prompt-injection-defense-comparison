@@ -13,7 +13,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM_NAME,
         description=(
-            "Run and report a local study of prompt-injection attacks on a tool-using agent "
+            "A local study of prompt-injection attacks on a tool-using agent "
             "and of the defenses against them."
         ),
     )

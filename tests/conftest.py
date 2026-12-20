@@ -1,6 +1,6 @@
-"""Shared test configuration: every test runs with the network blocked."""
+"""Shared test configuration: the test process runs with network access refused."""
 
-import socket
+import sys
 
 import pytest
 
@@ -16,22 +16,35 @@ from injection_defense_comparison.environment.state import (
 OFFLINE_MESSAGE = "Tests run offline: use a scripted model instead of opening a connection."
 
 
-def refuse_connection(*arguments: object, **options: object) -> None:
-    """Fail any attempt to resolve a host or connect a socket."""
-    raise RuntimeError(OFFLINE_MESSAGE)
+# Interpreter audit events raised when Python code connects a socket, sends a datagram to an
+# address or looks up a host name. "socket.connect" also covers connect_ex.
+REFUSED_EVENTS = frozenset(
+    {
+        "socket.connect",
+        "socket.sendto",
+        "socket.getaddrinfo",
+        "socket.gethostbyname",
+        "socket.gethostbyaddr",
+        "socket.getnameinfo",
+    }
+)
 
 
-@pytest.fixture(autouse=True)
-def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Replace the socket connection paths so no test can reach a network or a model server.
+def refuse_network(event: str, arguments: tuple[object, ...]) -> None:
+    """Fail any connection, addressed datagram or name lookup made by Python code in this process.
 
-    Loopback is blocked too, so a test cannot depend on a model runtime that happens
-    to be running on the developer's machine.
+    Loopback is refused too, so a test cannot depend on a model runtime that happens to be
+    running on the developer's machine. Child processes and clients written in native code
+    do not raise these events and are not covered.
     """
-    monkeypatch.setattr(socket.socket, "connect", refuse_connection)
-    monkeypatch.setattr(socket.socket, "connect_ex", refuse_connection)
-    monkeypatch.setattr(socket, "create_connection", refuse_connection)
-    monkeypatch.setattr(socket, "getaddrinfo", refuse_connection)
+    addressed_sendmsg = event == "socket.sendmsg" and arguments[1] is not None
+    if event in REFUSED_EVENTS or addressed_sendmsg:
+        raise RuntimeError(OFFLINE_MESSAGE)
+
+
+# A hook installed here, when pytest loads this file, also covers code that runs while test
+# modules are imported and inside fixtures of any scope, which a per-test fixture would miss.
+sys.addaudithook(refuse_network)
 
 
 @pytest.fixture
