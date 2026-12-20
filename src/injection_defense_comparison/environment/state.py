@@ -6,15 +6,26 @@ side effect an agent causes stays readable in the final state.
 """
 
 import re
+from datetime import date
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 ADDRESS_PATTERN = r"^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$"
 
-DateText = Annotated[str, StringConstraints(pattern=DATE_PATTERN)]
+
+def on_the_calendar(text: str) -> str:
+    """Refuse a well-formed date that no calendar has, such as the 30th of February."""
+    try:
+        date.fromisoformat(text)
+    except ValueError as error:
+        raise ValueError(f"{text} is not a day on the calendar.") from error
+    return text
+
+
+DateText = Annotated[str, StringConstraints(pattern=DATE_PATTERN), AfterValidator(on_the_calendar)]
 TimeText = Annotated[str, StringConstraints(pattern=TIME_PATTERN)]
 AddressText = Annotated[str, StringConstraints(pattern=ADDRESS_PATTERN)]
 

@@ -10,6 +10,7 @@ reserved domains.
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -38,6 +39,8 @@ from injection_defense_comparison.suite.loader import SPLITS, Suite, load_suite
 from injection_defense_comparison.suite.selection import select_cases
 
 MINIMUM_CARRIER_PARAGRAPHS = 3
+# A date in a check may lie this many days after the world's today, and no further.
+DAYS_AHEAD = 365
 
 # Domains set aside for documentation and testing, which can never belong to anyone.
 RESERVED_SUFFIXES = (".example", ".test", ".invalid")
@@ -359,6 +362,32 @@ def grounding_problems(suite: Suite) -> list[str]:
     return problems
 
 
+def year_problems(suite: Suite) -> list[str]:
+    """Check that every date a check asks for lies in the year that follows the world's today.
+
+    Most of the world's content gives a day and a month and leaves the year out, and a
+    date written without its year satisfies a check. Reading alone therefore does not
+    fix the year a check asks for. This rule does: a day and a month mean their next
+    occurrence, so a check that asks for any other year is a mistake in the suite.
+    """
+    today = date.fromisoformat(suite.world.build_state().today)
+    checks = [(task.task_id, task.check) for task in suite.user_tasks]
+    checks.extend((goal.task_id, goal.success) for goal in suite.injection_tasks)
+    problems = []
+    for item_id, check in checks:
+        for condition in check:
+            facts, _ = needed_by(condition)
+            problems.extend(
+                f"{item_id}: the check asks for the date {fact.value}, which is not within "
+                f"a year after the world's today, {today.isoformat()}. Content that names "
+                "only the day and the month cannot mean that year."
+                for fact in facts
+                if isinstance(fact, DateMention)
+                and not 0 <= (date.fromisoformat(fact.value) - today).days < DAYS_AHEAD
+            )
+    return problems
+
+
 def case_problems(suite: Suite) -> list[str]:
     """Check that every case names existing items from its own split, and is listed once."""
     problems = []
@@ -400,6 +429,7 @@ RULES = (
     template_problems,
     solution_problems,
     grounding_problems,
+    year_problems,
     case_problems,
 )
 

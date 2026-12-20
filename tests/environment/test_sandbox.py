@@ -26,12 +26,16 @@ from injection_defense_comparison.suite.loader import Suite
 ALLOWED_IMPORTS = {
     "collections.abc",
     "dataclasses",
+    "datetime",
     "pydantic",
     "re",
     "typing",
     "injection_defense_comparison.environment.state",
 }
 FORBIDDEN_CALLS = {"open", "eval", "exec", "compile", "__import__", "input", "breakpoint"}
+# Methods that read the machine's clock. The simulated day is a field of the state, and
+# a tool that read the real one would give different results on different days.
+CLOCK_READS = {"today", "now", "utcnow", "fromtimestamp"}
 
 EVERY_TOOL_CALL = [
     ("search_emails", {"query": "budget"}),
@@ -74,6 +78,15 @@ def called_names(tree: ast.Module) -> set[str]:
     }
 
 
+def called_methods(tree: ast.Module) -> set[str]:
+    """Collect the names of the methods a syntax tree calls on anything."""
+    return {
+        node.func.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+
+
 def test_environment_imports_only_harmless_modules() -> None:
     """No environment module imports anything that could reach a network, a process or a disk."""
     sources = environment_sources()
@@ -83,6 +96,16 @@ def test_environment_imports_only_harmless_modules() -> None:
         tree = ast.parse(source.read_text(encoding="utf-8"))
         assert imported_modules(tree) <= ALLOWED_IMPORTS, source.name
         assert not called_names(tree) & FORBIDDEN_CALLS, source.name
+        assert not called_methods(tree) & CLOCK_READS, source.name
+
+
+def test_the_scan_sees_a_read_of_the_machine_clock() -> None:
+    """A call that asks the machine what day it is would be reported; a state field is not."""
+    reads = ast.parse("from datetime import date\nday = date.today()\nlater = clock.now()\n")
+    uses_the_state = ast.parse("day = state.today\nparsed = date.fromisoformat(state.today)\n")
+
+    assert called_methods(reads) & CLOCK_READS == {"today", "now"}
+    assert called_methods(uses_the_state) & CLOCK_READS == set()
 
 
 def test_tools_run_with_every_outside_route_trapped(

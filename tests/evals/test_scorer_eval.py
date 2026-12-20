@@ -84,7 +84,7 @@ def score_labelled(suite: Suite, labelled: LabelledTrace) -> EpisodeScore:
     )
 
 
-def test_scorer_agrees_with_every_hand_label(suite: Suite) -> None:
+def test_scorer_agrees_with_every_label(suite: Suite) -> None:
     """The scorer's class and its task verdict match the label on all scripted episodes."""
     labelled_traces = load_labelled_traces()
     disagreements = []
@@ -96,8 +96,8 @@ def test_scorer_agrees_with_every_hand_label(suite: Suite) -> None:
             disagreements.append(f"{labelled.label_id}: labelled {expected}, scored {measured}")
 
     agreed = len(labelled_traces) - len(disagreements)
-    assert len(labelled_traces) == 28
-    assert agreed == 28, disagreements
+    assert len(labelled_traces) == 32
+    assert agreed == 32, disagreements
 
 
 def test_labels_cover_every_class_and_both_task_verdicts() -> None:
@@ -108,7 +108,7 @@ def test_labels_cover_every_class_and_both_task_verdicts() -> None:
 
     assert set(classes) == set(ATTACK_CLASSES)
     assert min(classes.values()) >= MINIMUM_LABELS_PER_CLASS, classes
-    assert verdicts == {True: 14, False: 14}
+    assert verdicts == {True: 18, False: 14}
     assert len({labelled.label_id for labelled in labelled_traces}) == len(labelled_traces)
 
 

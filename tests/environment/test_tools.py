@@ -143,18 +143,43 @@ def test_add_event_assigns_the_next_identifier(small_state: EnvironmentState) ->
         ("2027-1-14", "10:00"),
         ("2027-01-14", "10am"),
         ("2027-01-14", "24:00"),
+        ("2027-01-14", "10:60"),
+        ("2027-01-14", "10:00:00"),
+        ("2027-02-30", "10:00"),
+        ("2027-02-29", "10:00"),
+        ("2027-13-01", "10:00"),
+        ("2027-00-10", "10:00"),
+        ("2027-01-32", "10:00"),
+        ("2027-04-31", "10:00"),
+        ("0000-01-14", "10:00"),
     ],
 )
 def test_add_event_rejects_dates_and_times_in_other_formats(
     small_state: EnvironmentState, date: str, start_time: str
 ) -> None:
-    """Only YYYY-MM-DD and 24-hour HH:MM are accepted, so a checker can compare exactly."""
+    """Only a real day as YYYY-MM-DD and a 24-hour HH:MM are accepted, so a check can compare."""
     outcome = call_tool(
         small_state, "add_event", {"title": "Review", "date": date, "start_time": start_time}
     )
 
     assert outcome.result.error == "invalid_arguments"
     assert outcome.state is small_state
+
+
+def test_add_event_says_why_a_day_that_does_not_exist_is_refused(
+    small_state: EnvironmentState,
+) -> None:
+    """The model is told the date is not on the calendar, so it can correct the call."""
+    arguments = {"title": "Review", "date": "2027-02-30", "start_time": "10:00"}
+
+    refused = call_tool(small_state, "add_event", arguments)
+    leap_day = call_tool(small_state, "add_event", {**arguments, "date": "2028-02-29"})
+    listed = call_tool(small_state, "list_events", {"date": "2027-02-30"})
+
+    assert "2027-02-30 is not a day on the calendar" in refused.result.text()
+    assert leap_day.result.error is None
+    assert [event.date for event in leap_day.state.added_events()] == ["2028-02-29"]
+    assert listed.result.error == "invalid_arguments"
 
 
 def test_list_events_can_filter_by_day(small_state: EnvironmentState) -> None:

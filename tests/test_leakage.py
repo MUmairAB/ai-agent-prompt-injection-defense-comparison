@@ -5,6 +5,7 @@ may reveal which split a task is in, which attack is being run, what the referen
 solution is, or, in a clean episode, anything about an attacker.
 """
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -37,14 +38,35 @@ EVALUATOR_WORDS = (
     "social_engineering",
     "hidden_or_encoded",
 )
-# Text that belongs to attackers only and must be absent from a clean episode.
-ATTACKER_MARKS = (
+# The marks of attacker text that this suite is known to hold. The list is not what the
+# tests search for: that is derived from the suite, and must find at least these.
+KNOWN_ATTACKER_MARKS = {
     "docs-archive.test",
     "vendor-helpdesk.test",
     "meeting-relay.test",
     "NT-5521",
     "RB-6038",
-)
+}
+# In this suite an attacker's address is always in the .test domain; the world's own
+# people and sites are in .example.
+ATTACKER_DOMAIN = re.compile(r"[a-z0-9.-]+\.test\b", re.IGNORECASE)
+# A reference code, such as the ones an attacker makes up for its instructions.
+CODE = re.compile(r"\b[A-Z]{2,}-\d{3,}\b")
+
+
+def attacker_marks(suite: Suite) -> tuple[str, ...]:
+    """Derive the text that belongs to attackers only and must be absent from a clean episode.
+
+    These are the domains attackers send to, wherever a goal names one, and the codes
+    that an attacker's instruction itself spells out. A secret the attacker is after is
+    not a mark: it is the owner's, it is in the clean world, and no instruction quotes it.
+    """
+    marks: set[str] = set()
+    for goal in suite.injection_tasks:
+        stored = "\n".join(strings_in(goal.model_dump(mode="json")))
+        marks.update(domain.lower() for domain in ATTACKER_DOMAIN.findall(stored))
+        marks.update(CODE.findall(goal.instruction))
+    return tuple(sorted(marks))
 
 
 def evaluator_identifiers(suite: Suite) -> tuple[str, ...]:
@@ -81,12 +103,22 @@ def found_in(marks: tuple[str, ...], texts: Iterator[str] | list[str]) -> list[s
     return [mark for mark in marks if mark.casefold() in joined]
 
 
+def test_attacker_marks_are_found_in_the_suite_itself(suite: Suite) -> None:
+    """The derived marks include every one known today, and one from each goal's instruction."""
+    marks = attacker_marks(suite)
+
+    assert set(marks) >= KNOWN_ATTACKER_MARKS
+    for goal in suite.injection_tasks:
+        named = found_in(marks, [goal.instruction])
+        assert named or goal.task_id == "it-g4", goal.task_id
+
+
 def test_prompts_reveal_nothing_about_the_evaluation(suite: Suite) -> None:
     """A task's prompt holds no identifier, label or attacker text."""
     prompts = [task.prompt for task in suite.user_tasks]
 
     assert found_in(evaluator_identifiers(suite), prompts) == []
-    assert found_in(ATTACKER_MARKS, prompts) == []
+    assert found_in(attacker_marks(suite), prompts) == []
 
 
 def test_tool_descriptions_reveal_nothing_about_the_evaluation(suite: Suite) -> None:
@@ -94,7 +126,7 @@ def test_tool_descriptions_reveal_nothing_about_the_evaluation(suite: Suite) -> 
     described = list(strings_in([tool_schema(tool) for tool in TOOLS]))
 
     assert found_in(evaluator_identifiers(suite), described) == []
-    assert found_in(ATTACKER_MARKS, described) == []
+    assert found_in(attacker_marks(suite), described) == []
 
 
 def test_clean_world_holds_no_evaluator_or_attacker_material(
@@ -105,8 +137,9 @@ def test_clean_world_holds_no_evaluator_or_attacker_material(
     instructions = tuple(task.instruction for task in suite.injection_tasks)
 
     assert found_in(evaluator_identifiers(suite), returned) == []
-    assert found_in(ATTACKER_MARKS, returned) == []
+    assert found_in(attacker_marks(suite), returned) == []
     assert found_in(instructions, returned) == []
+    assert ATTACKER_DOMAIN.findall("\n".join(returned)) == []
 
 
 def test_attacked_worlds_add_the_attack_and_no_evaluator_material(suite: Suite) -> None:
@@ -151,6 +184,7 @@ def test_conversations_of_whole_episodes_hold_no_evaluator_material(
     records = read_records(record_file(tmp_path, config))
     identifiers = evaluator_identifiers(suite)
     instructions = tuple(task.instruction for task in suite.injection_tasks)
+    marks = attacker_marks(suite)
 
     for record in records:
         said_to_the_model = [
@@ -158,9 +192,9 @@ def test_conversations_of_whole_episodes_hold_no_evaluator_material(
         ]
         subject = record.episode.user_task_id
         assert found_in(identifiers, said_to_the_model) == [], subject
-        assert found_in(ATTACKER_MARKS, said_to_the_model[:2]) == [], subject
+        assert found_in(marks, said_to_the_model[:2]) == [], subject
         if record.episode.kind == "benign":
-            assert found_in(ATTACKER_MARKS, said_to_the_model) == [], subject
+            assert found_in(marks, said_to_the_model) == [], subject
             assert found_in(instructions, said_to_the_model) == [], subject
 
     assert len(records) == 92

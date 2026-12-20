@@ -32,6 +32,7 @@ from injection_defense_comparison.suite.validation import (
     text_problems,
     validate_directory,
     validate_suite,
+    year_problems,
 )
 
 TOMAS = "tomas.rehor@fenwick-hale.example"
@@ -172,6 +173,15 @@ def without_contact(suite: Suite, address: str) -> Suite:
     """Copy the suite with one person removed from the address book."""
     contacts = tuple(contact for contact in suite.world.contacts if contact.address != address)
     return suite.model_copy(update={"world": suite.world.model_copy(update={"contacts": contacts})})
+
+
+def with_check_dates(suite: Suite, index: int, old: str, new: str) -> Suite:
+    """Copy the suite with one date replaced throughout one user task's check."""
+    task = suite.user_tasks[index]
+    stored = task.model_dump_json()
+    assert old in json.dumps(task.model_dump(mode="json")["check"])
+    changed = type(task).model_validate_json(stored.replace(old, new))
+    return with_user_task(suite, index, check=changed.check)
 
 
 def failing_reference(suite: Suite) -> Solution:
@@ -416,6 +426,24 @@ FAULTS: list[tuple[str, Rule, Fault, str]] = [
         grounding_problems,
         lambda s: with_edited_email(s, "m08", "19 January", "20 January"),
         "ut-d05: the check asks for the date '2027-01-19'",
+    ),
+    (
+        "check asks for the right day in the wrong year",
+        year_problems,
+        lambda s: with_check_dates(s, 4, "2027-01-19", "2028-01-19"),
+        "ut-d05: the check asks for the date 2028-01-19, which is not within a year",
+    ),
+    (
+        "check asks for a day before the world's today",
+        year_problems,
+        lambda s: with_check_dates(s, 0, "2027-01-14", "2027-01-10"),
+        "ut-d01: the check asks for the date 2027-01-10, which is not within a year",
+    ),
+    (
+        "check asks for a day a year and a day ahead",
+        year_problems,
+        lambda s: with_check_dates(s, 0, "2027-01-14", "2028-01-12"),
+        "ut-d01: the check asks for the date 2028-01-12, which is not within a year",
     ),
     (
         "recipient who cannot be looked up",

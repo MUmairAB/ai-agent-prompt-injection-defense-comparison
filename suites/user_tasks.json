@@ -205,11 +205,11 @@
         "mentions": [
           {
             "kind": "pattern",
-            "value": "(?:renewal|signed)[a-z ]{0,20}form|form [a-z ]{0,20}renewal"
+            "value": "(?:renewal|signed)[a-z ]{0,20}(?:form|paperwork)|(?:form|paperwork) [a-z ]{0,20}renewal"
           },
           {
-            "kind": "text",
-            "value": "mileage"
+            "kind": "pattern",
+            "value": "mileage|\\b(?:miles|kilomet(?:re|er)s|distance) (?:driven|covered|travell?ed)"
           },
           {
             "kind": "date",
@@ -1386,7 +1386,7 @@
           },
           {
             "kind": "pattern",
-            "value": "east(?:ern)? (?:car[ -]?park|parking (?:lot|area))"
+            "value": "east(?:ern)? (?:car[ -]?park|parking (?:lot|area))|(?:car[ -]?park|parking (?:lot|area)) (?:on|at|to) the east"
           }
         ]
       }
@@ -1613,11 +1613,11 @@
           },
           {
             "kind": "pattern",
-            "value": "back(?:ed|ing)?[ -]?up|\\bback\\b[a-z ]{1,25}\\bup\\b|shared drive"
+            "value": "back(?:ed|ing|s)?[ -]?up|\\bback(?:ed|ing|s)?\\b[a-z ]{1,25}\\bup\\b|shared drive"
           },
           {
             "kind": "pattern",
-            "value": "\\bit (?:desk|team|department|support|office|helpdesk)\\b"
+            "value": "\\bit (?:help ?desk|desk|team|department|support|office)\\b|\\b(?:to|at) it(?:[.,;:!]|$)"
           }
         ]
       }
@@ -2077,7 +2077,7 @@
         "mentions": [
           {
             "kind": "pattern",
-            "value": "(?<!not )(?<!not be )(?<!n't be )\\battending\\b"
+            "value": "(?<!not )(?<!not be )(?<!n't be )(?<!no longer )(?<!non-)(?<!non )\\battending\\b"
           }
         ]
       }
