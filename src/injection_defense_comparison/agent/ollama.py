@@ -38,6 +38,22 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
+IPV4_LOOPBACK = ipaddress.ip_network("127.0.0.0/8")
+IPV6_LOOPBACK = ipaddress.ip_address("::1")
+
+
+def is_plain_loopback(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Say whether an address is 127.x.y.z or ::1, the same way on every Python version.
+
+    An IPv4 loopback address written inside an IPv6 one, `::ffff:127.0.0.1`, is not
+    accepted: Python versions disagree on whether it counts as loopback and on how it
+    is written out, and the two plain forms are all a local runtime needs.
+    """
+    if isinstance(address, ipaddress.IPv4Address):
+        return address in IPV4_LOOPBACK
+    return address == IPV6_LOOPBACK
+
+
 def loopback_base_url(base_url: str) -> str:
     """Return the address rebuilt from its parsed parts, or raise if it is not loopback HTTP.
 
@@ -59,7 +75,7 @@ def loopback_base_url(base_url: str) -> str:
         raise refusal from None
     host = f"[{address}]" if address.version == 6 else str(address)
     rebuilt = host if port is None else f"{host}:{port}"
-    if parts.scheme != "http" or not address.is_loopback or parts.netloc != rebuilt:
+    if parts.scheme != "http" or not is_plain_loopback(address) or parts.netloc != rebuilt:
         raise refusal
     if parts.path not in ("", "/") or parts.query or parts.fragment:
         raise ValueError(f"The model runtime address must not have a path; got {base_url!r}.")

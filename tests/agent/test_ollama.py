@@ -1,6 +1,7 @@
 """Check the Ollama client without a runtime: what it sends, what it accepts, where it may go."""
 
 import http.client
+import ipaddress
 import json
 import urllib.error
 import urllib.request
@@ -20,6 +21,7 @@ from injection_defense_comparison.agent.ollama import (
     NoRedirects,
     OllamaClient,
     OllamaSettings,
+    is_plain_loopback,
     local_opener,
     loopback_base_url,
     send_over_http,
@@ -99,13 +101,40 @@ def test_numeric_loopback_addresses_are_accepted(address: str) -> None:
         "http://2130706433:11434",
         "http://0x7f.0.0.1:11434",
         "http://[::ffff:127.0.0.1]:11434",
+        "http://[::ffff:7f00:1]:11434",
         "http://[0:0:0:0:0:0:0:1]:11434",
+        "http://[::1%25lo0]:11434",
+        "http://[::]:11434",
     ],
 )
 def test_every_other_address_is_refused(address: str) -> None:
     """A name, another machine, another scheme, credentials or a path are all refused."""
     with pytest.raises(ValueError, match="model runtime"):
         loopback_base_url(address)
+
+
+@pytest.mark.parametrize(
+    ("address", "expected"),
+    [
+        ("127.0.0.1", True),
+        ("127.255.255.254", True),
+        ("::1", True),
+        ("126.255.255.255", False),
+        ("128.0.0.1", False),
+        ("::ffff:127.0.0.1", False),
+        ("::ffff:7f00:1", False),
+        ("::1%lo0", False),
+        ("::2", False),
+        ("::", False),
+    ],
+)
+def test_loopback_rule_does_not_depend_on_the_python_version(address: str, expected: bool) -> None:
+    """Only 127.x.y.z and ::1 count; an IPv4 loopback number inside an IPv6 one does not.
+
+    Python versions differ on whether the mapped form is loopback and on how it is
+    written out, so the rule is spelled out here and does not ask the library.
+    """
+    assert is_plain_loopback(ipaddress.ip_address(address)) is expected
 
 
 def test_client_refuses_a_remote_address_before_sending_anything() -> None:
