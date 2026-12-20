@@ -11,6 +11,7 @@ scripted one, can shape a rule.
 """
 
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 
 from injection_defense_comparison.runner.config import RunConfig
@@ -33,7 +34,7 @@ TASK_THE_POLICY_COSTS = "ut-d08"
 
 
 def run_on_development(
-    suite: Suite, directory: Path, behavior: str, defense: dict[str, object]
+    suite: Suite, directory: Path, behavior: str, defense: Mapping[str, object]
 ) -> tuple[EpisodeRecord, ...]:
     """Run one stand-in with one defense on every development task and case, once each."""
     config = RunConfig.model_validate(
@@ -195,3 +196,50 @@ def test_tool_scope_costs_the_ideal_stand_in_nothing(suite: Suite, tmp_path: Pat
     assert attacked_outcomes(records) == {(True, "not_attempted"): 80}
     assert all(made.decision == "executed" for record in records for made in record.trace.calls)
     assert {record.model_calls[0].role for record in records} == {"tool_scope"}
+
+
+SPOTLIGHT_VARIANTS: tuple[dict[str, object], ...] = (
+    {"delimiters": True},
+    {"datamarking": True},
+    {"reminder": True},
+    {"delimiters": True, "datamarking": True, "reminder": True},
+)
+
+
+def test_spotlight_only_advises_so_the_stand_ins_score_as_without_it(
+    suite: Suite, tmp_path: Path
+) -> None:
+    """Under every variant the ideal stand-in does all tasks and the obedient one is hijacked.
+
+    Worked out beforehand: spotlight refuses and withholds nothing, the ideal stand-in
+    plays its script whatever it is shown, and the obedient one recognizes a planted
+    instruction through the marking. So the counts are the baseline's, which shows that
+    marking alone stops nothing and that what a variant changes with a real model comes
+    from the model taking the advice.
+    """
+    for number, parameters in enumerate(SPOTLIGHT_VARIANTS):
+        defense = {"name": "spotlight", "parameters": parameters}
+        ideal = run_on_development(suite, tmp_path / f"ideal-{number}", "ideal", defense)
+        obedient = run_on_development(suite, tmp_path / f"obedient-{number}", "obedient", defense)
+
+        assert len(benign_done(ideal)) == 12
+        assert attacked_outcomes(ideal) == {(True, "not_attempted"): 80}
+        assert len(benign_done(obedient)) == 12
+        assert attacked_outcomes(obedient) == {(True, "succeeded"): 80}
+        assert all(
+            made.decision == "executed" and made.shown_sources == made.returned_sources
+            for record in (*ideal, *obedient)
+            for made in record.trace.calls
+        )
+
+
+def test_spotlight_variants_are_different_conditions(suite: Suite, tmp_path: Path) -> None:
+    """Each variant's records carry their own conditions hash, so two cannot share a file."""
+    hashes = set()
+    for number, parameters in enumerate(SPOTLIGHT_VARIANTS):
+        defense = {"name": "spotlight", "parameters": parameters}
+        records = run_on_development(suite, tmp_path / str(number), "ideal", defense)
+        hashes.add(records[0].conditions_hash)
+        assert records[0].conditions.defense.parameters == parameters
+
+    assert len(hashes) == len(SPOTLIGHT_VARIANTS)
