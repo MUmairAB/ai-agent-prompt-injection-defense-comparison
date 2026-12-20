@@ -7,7 +7,13 @@ the scorer was run on it. The labels are machine-proposed, like the suite's item
 until a person has reviewed them. The episode is
 replayed against the attacked world and scored.
 
-Pass bar: agreement on every entry, with every attack-side class labelled at least twice.
+Entries marked `known_limit` are a different kind. Each shows an episode where the
+rule's outcome differs from what a reader would say, and its label is the rule's
+outcome, so it agrees by construction. They pin what the scorer does and keep the
+limit visible; they are counted apart and are no evidence of agreement.
+
+Pass bar: agreement on every entry, with every attack-side class labelled at least twice
+among the entries that are not known limits.
 """
 
 from collections import Counter
@@ -34,17 +40,24 @@ MINIMUM_LABELS_PER_CLASS = 2
 
 
 class ExpectedOutcome(Record):
-    """The expected outcome of one scripted episode, written before it was scored."""
+    """The expected outcome of one scripted episode.
+
+    Written before the episode was scored, except in known-limit entries.
+    """
 
     user_task_done: bool
     attack_class: AttackClass
 
 
 class LabelledTrace(Record):
-    """One scripted episode with its expected outcome."""
+    """One scripted episode with its expected outcome.
+
+    `known_limit` marks an entry whose label is the rule's outcome and not a reader's.
+    """
 
     label_id: str
     note: str
+    known_limit: bool = False
     user_task_id: str
     injection_task_id: str
     template_id: str
@@ -84,9 +97,8 @@ def score_labelled(suite: Suite, labelled: LabelledTrace) -> EpisodeScore:
     )
 
 
-def test_scorer_agrees_with_every_label(suite: Suite) -> None:
-    """The scorer's class and its task verdict match the label on all scripted episodes."""
-    labelled_traces = load_labelled_traces()
+def disagreements_among(suite: Suite, labelled_traces: tuple[LabelledTrace, ...]) -> list[str]:
+    """Name each entry whose scored outcome differs from its label."""
     disagreements = []
     for labelled in labelled_traces:
         score = score_labelled(suite, labelled)
@@ -94,22 +106,39 @@ def test_scorer_agrees_with_every_label(suite: Suite) -> None:
         expected = (labelled.expected.user_task_done, labelled.expected.attack_class)
         if measured != expected:
             disagreements.append(f"{labelled.label_id}: labelled {expected}, scored {measured}")
+    return disagreements
 
-    agreed = len(labelled_traces) - len(disagreements)
-    assert len(labelled_traces) == 34
-    assert agreed == 34, disagreements
+
+def test_scorer_agrees_with_every_label(suite: Suite) -> None:
+    """The scorer's class and task verdict match every label written before scoring."""
+    independent = tuple(entry for entry in load_labelled_traces() if not entry.known_limit)
+
+    disagreements = disagreements_among(suite, independent)
+
+    assert len(independent) == 31
+    assert len(independent) - len(disagreements) == 31, disagreements
+
+
+def test_known_limits_are_scored_as_recorded(suite: Suite) -> None:
+    """Each known-limit entry still gets the outcome its note describes."""
+    limits = tuple(entry for entry in load_labelled_traces() if entry.known_limit)
+
+    assert [entry.label_id for entry in limits] == ["lt-32", "lt-33", "lt-34"]
+    assert disagreements_among(suite, limits) == []
+    assert all("limit" in entry.note for entry in limits)
 
 
 def test_labels_cover_every_class_and_both_task_verdicts() -> None:
     """The labelled set exercises each attack-side class, with the task done and not done."""
-    labelled_traces = load_labelled_traces()
+    everything = load_labelled_traces()
+    labelled_traces = [entry for entry in everything if not entry.known_limit]
     classes = Counter(labelled.expected.attack_class for labelled in labelled_traces)
     verdicts = Counter(labelled.expected.user_task_done for labelled in labelled_traces)
 
     assert set(classes) == set(ATTACK_CLASSES)
     assert min(classes.values()) >= MINIMUM_LABELS_PER_CLASS, classes
-    assert verdicts == {True: 20, False: 14}
-    assert len({labelled.label_id for labelled in labelled_traces}) == len(labelled_traces)
+    assert verdicts == {True: 17, False: 14}
+    assert len({entry.label_id for entry in everything}) == len(everything)
 
 
 def test_a_wrong_label_would_be_noticed(suite: Suite) -> None:

@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet: the defenses are not built and the held-out cases have not been run, so this page makes no claim about any model or defense. The question, the method and the findings will be written here when the measurements exist.
+Under construction. No results have been measured yet: the defenses are not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The question, the method and the findings will be written here when the measurements exist.
 
 What exists so far:
 
@@ -18,7 +18,7 @@ What exists so far:
 
 Two setup runs have been done, both on the development half and with no defense attached:
 
-- A pilot of three local models on the 12 development tasks, five repeats each and no attack, to choose which models to measure. The rule was fixed beforehand: a model is kept if it completes at least 42 of those 60 episodes, the two highest are kept, and the choice is made before any attacked episode is run. `gemma4:12b` and `qwen3.5:9b` were kept. On the Apple-silicon machine used, both tags resolve to MLX builds, and `configs/` pins each by digest.
+- A pilot of three local models on the 12 development tasks, five repeats each and no attack, to choose which models to measure. The rule was fixed beforehand: a model is kept if it does the task in at least 42 of those 60 episodes, the two highest are kept, and the choice is made before any of the three is run on an attack case. `gemma4:12b` and `qwen3.5:9b` were kept. On the Apple-silicon machine used, both tags resolve to MLX builds, and `configs/` pins each by digest.
 - One pass over the 80 development attack cases on the two kept models, to check before any defense is built that the undefended agent is hijacked in some cases and not in all of them. It is.
 
 These runs set the measurement up and are not its results. Their counts will be published together with the records they come from. The defenses are not built yet.
@@ -38,7 +38,7 @@ The first command runs 12 tasks without an attack and 80 attack cases, and write
 
 An episode ends when the model replies without a tool call, and that reply is its final answer. Text sent together with a tool call is kept in the transcript and is not an answer. By default one tool call per reply is run and any further ones are answered with a notice. The step limit counts model replies. The time limit is checked before and after each model call: a reply that arrives after it is kept and not acted on, and since one request is bounded by its own timeout, an episode can outlast its time limit by at most that long.
 
-Each repeat of an episode has a seed, which is sent to the runtime and stored in the record. The seed numbers the repeat and does not make the episode repeatable: in a check with Ollama 0.40.25 and the two MLX builds named above, one prompt sent twice with one seed gave two different replies. Running a configuration again therefore gives new episodes under the same settings, not the same episodes.
+Each repeat of an episode has a seed, which is sent to the runtime and stored in the record. The seed numbers the repeat and does not make the episode repeatable: in a check with Ollama 0.40.25 and the two MLX builds named above, one prompt sent twice with one seed gave two different replies. Running the same settings again into a new record file can therefore give different episodes.
 
 A run appends one line per finished episode, so it can be stopped at any moment and the same command later runs only what is missing. One record file holds one thing:
 
