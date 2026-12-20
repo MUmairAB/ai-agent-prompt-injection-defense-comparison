@@ -12,6 +12,7 @@ from injection_defense_comparison.defenses.detector_model import (
     WINDOW_OVERLAP,
     WINDOW_TOKENS,
 )
+from injection_defense_comparison.runner.config import load_config
 from injection_defense_comparison.runner.records import CONTEXT_WARNING_SHARE
 from injection_defense_comparison.suite.loader import Suite
 
@@ -89,3 +90,19 @@ def test_detector_settings_on_the_method_page_are_the_code_s(method_page: str) -
     assert f"`{DETECTOR_REPOSITORY}` (Apache-2.0)" in method_page
     assert f"at revision `{DETECTOR_REVISION[:12]}`" in method_page
     assert f"windows of {WINDOW_TOKENS} tokens that overlap by {WINDOW_OVERLAP}" in method_page
+
+
+def test_the_development_cell_on_the_method_page_is_the_configured_one(
+    suite: Suite, method_page: str
+) -> None:
+    """The page's size of a development cell is what the cell configurations run."""
+    cell = load_config(METHOD_PAGE.parent.parent / "configs" / "dev-none-gemma4-12b.toml")
+    tasks = sum(task.split == "development" for task in suite.user_tasks)
+    cases = sum(case.split == "development" for case in suite.cases)
+
+    assert cell.attack_seeds == (1,)
+    assert (
+        f"the {tasks} development tasks, {len(cell.benign_seeds)} repeats each "
+        f"({tasks * len(cell.benign_seeds)} episodes), and the {cases} development cases once"
+    ) in method_page
+    assert "a threshold of 0.5 or 0.9" in method_page

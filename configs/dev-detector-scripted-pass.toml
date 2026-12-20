@@ -1,0 +1,19 @@
+# The detector's classifier on development texts, with no agent model: a scripted agent
+# plays each development task's stored solution, clean and under each development case,
+# and the record keeps the classifier's score for every text that is read. Withholding
+# is used so that every later text is still read and scored.
+name = "dev-detector-scripted-pass"
+split = "development"
+benign_seeds = [1]
+attack_seeds = [1]
+
+[model]
+kind = "stand_in"
+name = "ideal"
+
+[defense]
+name = "detector"
+
+[defense.parameters]
+threshold = 0.5
+action = "withhold"

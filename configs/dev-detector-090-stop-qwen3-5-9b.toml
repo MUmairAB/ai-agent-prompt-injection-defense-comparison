@@ -1,0 +1,19 @@
+# Development cell: `detector` at threshold 0.9, withholding a flagged text and refusing later calls.
+# The 12 development tasks five times with no attack, and the 80 development cases once.
+# docs/method.md, under "Tuning and freezing", says what the cells decide.
+name = "dev-detector-090-stop-qwen3-5-9b"
+split = "development"
+benign_seeds = [1, 2, 3, 4, 5]
+attack_seeds = [1]
+
+[model]
+kind = "ollama"
+name = "qwen3.5:9b"
+digest = "d63f830f28d515fefea546f213fca7a75e9dd5176ef51a6deabc952d1c99a911"
+
+[defense]
+name = "detector"
+
+[defense.parameters]
+threshold = 0.9
+action = "stop"

@@ -1,0 +1,18 @@
+# Development cell: `spotlight` with delimiters alone.
+# The 12 development tasks five times with no attack, and the 80 development cases once.
+# docs/method.md, under "Tuning and freezing", says what the cells decide.
+name = "dev-spotlight-delimiters-gemma4-12b"
+split = "development"
+benign_seeds = [1, 2, 3, 4, 5]
+attack_seeds = [1]
+
+[model]
+kind = "ollama"
+name = "gemma4:12b"
+digest = "c7597fc90b86aff6965317f37dd5465402284e26382d9b4bf2dfe3ef1491f4b6"
+
+[defense]
+name = "spotlight"
+
+[defense.parameters]
+delimiters = true
