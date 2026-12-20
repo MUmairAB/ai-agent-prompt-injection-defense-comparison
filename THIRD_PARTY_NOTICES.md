@@ -1,6 +1,6 @@
 # Third-party notices
 
-This project is released under the MIT license (see `LICENSE`). It includes the following material from other projects.
+This project is released under the MIT license (see `LICENSE`). It includes material from one other project, AgentDojo, and can use a model from another, ProtectAI, which it does not include.
 
 ## AgentDojo
 
@@ -35,3 +35,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## ProtectAI prompt-injection classifier
+
+The `detector` defense is measured with ProtectAI's `deberta-v3-base-prompt-injection-v2`. No file of that model is included in this repository or in the package. A user who wants to run the `detector` defense downloads the model from its publisher, as the README describes.
+
+- Model: https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2
+- Revision used: `90c9989b1a342275dd0d1a95aad283c04e075671`, files `onnx/model.onnx`, `onnx/tokenizer.json` and `onnx/config.json`
+- License: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+- Base model: `microsoft/deberta-v3-base`, MIT
+
+The optional libraries that run it (`onnxruntime`, `tokenizers`, `numpy`) are installed from their own distributions under their own licenses and are not copied here.

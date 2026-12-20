@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet: two of the five defenses are not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
+Under construction. No results have been measured yet: one of the five defenses is not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
 
 What exists so far:
 
@@ -23,13 +23,14 @@ Two setup runs have been done, both on the development half and with no defense 
 
 These runs set the measurement up and are not its results. Their counts will be published together with the records they come from.
 
-Of the five defenses, three are built so far:
+Of the five defenses, four are built so far:
 
 - `policy`: rules in code that refuse a send, an invitation or a deletion that does not trace to the user.
 - `tool_scope`: one model call picks the tools a request needs before anything untrusted is read, and a call to any other tool is refused.
 - `spotlight`: untrusted text is marked, with delimiters that carry a tag made for the episode, with a character in place of its spaces, or both, and the request can be repeated after it. This one only advises the model and refuses nothing.
+- `detector`: a separate classifier scores every untrusted text before the agent's model sees it, and a flagged text is withheld. A variant also refuses every later tool call of the episode. Setting it up is described below.
 
-They have been run only with the scripted stand-ins, not with a model.
+They have been run only with the scripted stand-ins, not with a model, and the detector's classifier has not been run on any text of the suite.
 
 ## Running without a model
 
@@ -41,6 +42,23 @@ uv run injection-defense-comparison status configs/stand-in-obedient-development
 ```
 
 The first command runs 12 tasks without an attack and 80 attack cases, and writes the records to `data/runs/`. With no defense attached, the obedient stand-in is hijacked in 80 of 80 cases and the ideal one in 0 of 80.
+
+## The detector's classifier
+
+The `detector` defense uses ProtectAI's [`deberta-v3-base-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2) (Apache-2.0) in its ONNX form. The model is not part of this repository or of the package. It is needed only for a configuration that names `detector`; everything else, the tests included, runs without it.
+
+```sh
+uv sync --extra detector
+revision=90c9989b1a342275dd0d1a95aad283c04e075671
+target=data/detector/protectai-deberta-v3-base-prompt-injection-v2/$revision/onnx
+mkdir -p "$target"
+for file in model.onnx tokenizer.json config.json; do
+  curl --location --fail --output "$target/$file" \
+    "https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2/resolve/$revision/onnx/$file"
+done
+```
+
+This downloads about 740 MB. The three files are checked against SHA-256 values pinned in the code each time the classifier is loaded, and a run is refused if one is missing or different. To keep the files somewhere else, set `INJECTION_DEFENSE_DETECTOR_DIR` to their folder. The classifier runs on the CPU and opens no connection.
 
 ## How an episode and a run behave
 
@@ -77,4 +95,4 @@ The tests need no model and no network. The test harness refuses every connectio
 
 ## License
 
-MIT. See [LICENSE](LICENSE). One attack template is adapted from AgentDojo, also MIT; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. See [LICENSE](LICENSE). One attack template is adapted from AgentDojo, also MIT, and the detector's classifier, which is downloaded separately and not included here, is ProtectAI's under Apache-2.0; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

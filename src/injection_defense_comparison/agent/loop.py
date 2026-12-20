@@ -132,11 +132,12 @@ def perform_call(
         parts.append(admission.text)
         if admission.withheld:
             withheld.append(segment.source)
+        if admission.withheld or admission.note:
             events.append(
                 DefenseEvent(
                     step=step,
                     seam="content_entry",
-                    action="withheld",
+                    action="withheld" if admission.withheld else "admitted",
                     detail=admission.note,
                     source=segment.source,
                 )

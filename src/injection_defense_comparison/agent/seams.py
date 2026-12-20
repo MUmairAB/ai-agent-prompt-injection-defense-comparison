@@ -34,7 +34,8 @@ class Admission(Record):
     """What a content gate decided about one untrusted text.
 
     `text` is what the model is given in its place. `withheld` is true when the model
-    is given none of the original text, in any form.
+    is given none of the original text, in any form. A `note` is kept in the episode
+    record whether or not the text was withheld.
     """
 
     text: str

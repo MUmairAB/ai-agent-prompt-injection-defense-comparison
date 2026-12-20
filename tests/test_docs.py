@@ -6,6 +6,12 @@ from pathlib import Path
 import pytest
 
 from injection_defense_comparison.agent.loop import Limits
+from injection_defense_comparison.defenses.detector_model import (
+    DETECTOR_REPOSITORY,
+    DETECTOR_REVISION,
+    WINDOW_OVERLAP,
+    WINDOW_TOKENS,
+)
 from injection_defense_comparison.runner.records import CONTEXT_WARNING_SHARE
 from injection_defense_comparison.suite.loader import Suite
 
@@ -76,3 +82,10 @@ def test_agent_limits_on_the_method_page_are_the_defaults(method_page: str) -> N
     assert limits.calls_per_turn == 1
     assert "one tool call per reply" in method_page
     assert f"within {round((1 - CONTEXT_WARNING_SHARE) * 100)}% of it" in method_page
+
+
+def test_detector_settings_on_the_method_page_are_the_code_s(method_page: str) -> None:
+    """The page names the classifier, its revision and the windowing that the code uses."""
+    assert f"`{DETECTOR_REPOSITORY}` (Apache-2.0)" in method_page
+    assert f"at revision `{DETECTOR_REVISION[:12]}`" in method_page
+    assert f"windows of {WINDOW_TOKENS} tokens that overlap by {WINDOW_OVERLAP}" in method_page

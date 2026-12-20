@@ -27,6 +27,13 @@ injection-defense-comparison = "injection_defense_comparison.cli:main"
 [project.urls]
 Repository = "https://github.com/MUmairAB/ai-agent-prompt-injection-defense-comparison"
 
+[project.optional-dependencies]
+detector = [
+    "numpy>=2",
+    "onnxruntime>=1.20",
+    "tokenizers>=1.0",
+]
+
 [dependency-groups]
 dev = ["pytest>=9.0", "ruff>=0.17", "ty>=1.5"]
 
