@@ -91,7 +91,12 @@ def planned_episodes(config: RunConfig, suite: Suite) -> tuple[PlannedEpisode, .
 
 
 class ModelIdentity(Record):
-    """Which model answered, as the runtime itself described it."""
+    """Which model answered, as the runtime itself described it.
+
+    `shipped_parameters` is the runtime's text of the sampling settings the model ships
+    with. A setting the configuration leaves out is decided there, so a record needs
+    both to say how an answer was sampled.
+    """
 
     kind: ModelKind
     name: str
@@ -99,6 +104,8 @@ class ModelIdentity(Record):
     parameter_size: str | None = None
     quantization: str | None = None
     runtime_version: str | None = None
+    shipped_parameters: str | None = None
+    capabilities: tuple[str, ...] = ()
 
 
 class SideEffects(Record):

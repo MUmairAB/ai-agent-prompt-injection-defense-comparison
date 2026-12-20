@@ -253,6 +253,31 @@ def test_version_and_model_details_are_read() -> None:
     assert listing.sent[0][:2] == ("http://127.0.0.1:11434/api/tags", None)
 
 
+def test_model_card_holds_the_shipped_settings_and_capabilities() -> None:
+    """The runtime's description of the model is asked for by name and read as it stands."""
+    described = RecordingTransport(
+        {"parameters": "temperature 1\ntop_k 64", "capabilities": ["completion", "tools"]}
+    )
+
+    card = OllamaClient(SETTINGS, transport=described).model_card()
+
+    assert (card.parameters, card.capabilities) == (
+        "temperature 1\ntop_k 64",
+        ("completion", "tools"),
+    )
+    assert described.sent[0][:2] == (
+        "http://127.0.0.1:11434/api/show",
+        {"model": SETTINGS.model},
+    )
+
+
+def test_model_with_no_shipped_settings_has_an_empty_card() -> None:
+    """A model that ships no sampling settings is described with none, not refused."""
+    card = OllamaClient(SETTINGS, transport=RecordingTransport({"details": {}})).model_card()
+
+    assert (card.parameters, card.capabilities) == ("", ())
+
+
 def test_missing_model_is_a_model_error() -> None:
     """Asking for details of a model that is not installed fails clearly."""
     client = OllamaClient(SETTINGS, transport=RecordingTransport({"models": []}))

@@ -159,6 +159,17 @@ class LocalModels(Reply):
     models: tuple[LocalModel, ...] = ()
 
 
+class ModelCard(Reply):
+    """What the runtime says about one local model beyond its list entry.
+
+    `parameters` is the text of the sampling settings the model ships with, one per
+    line, which apply to every request that does not override them.
+    """
+
+    parameters: str = ""
+    capabilities: tuple[str, ...] = ()
+
+
 class Version(Reply):
     """The body of the version response."""
 
@@ -259,3 +270,13 @@ class OllamaClient:
             if model.name == self.settings.model:
                 return model
         raise ModelError(f"The model {self.settings.model!r} is not installed in the runtime.")
+
+    def model_card(self) -> ModelCard:
+        """Return the configured model's shipped sampling settings and capabilities."""
+        raw = self.request("/api/show", {"model": self.settings.model})
+        try:
+            return ModelCard.model_validate_json(raw)
+        except ValidationError as error:
+            raise ModelError(
+                f"The model runtime returned an unreadable description: {error}"
+            ) from error

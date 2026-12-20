@@ -352,17 +352,29 @@ def test_record_names_what_ran_and_nothing_about_the_machine(
 class RuntimeDouble:
     """Stand in for the runtime's version and model-list addresses."""
 
-    def __init__(self, digest: str, *, down: bool = False) -> None:
-        """Take the digest the runtime reports for the model."""
+    def __init__(
+        self,
+        digest: str,
+        *,
+        down: bool = False,
+        capabilities: tuple[str, ...] = ("completion", "tools"),
+    ) -> None:
+        """Take the digest and the capabilities the runtime reports for the model."""
         self.digest = digest
         self.down = down
+        self.capabilities = capabilities
 
     def __call__(self, url: str, body: bytes | None, timeout: float) -> bytes:
-        """Answer the two addresses a source asks before a run."""
+        """Answer the three addresses a source asks before a run."""
         if self.down:
             raise ModelError("The model runtime could not be reached: connection refused")
         if url.endswith("/api/version"):
             return b'{"version": "0.40.1"}'
+        if url.endswith("/api/show"):
+            assert body is not None
+            assert json.loads(body) == {"model": "example-model:1b"}
+            card = {"parameters": "temperature 1\ntop_k 20", "capabilities": self.capabilities}
+            return json.dumps(card).encode()
         listed = {
             "models": [
                 {
@@ -389,6 +401,8 @@ def test_served_model_is_described_by_the_runtime() -> None:
         "parameter_size": "1B",
         "quantization": "Q4_K_M",
         "runtime_version": "0.40.1",
+        "shipped_parameters": "temperature 1\ntop_k 20",
+        "capabilities": ("completion", "tools"),
     }
 
 
@@ -398,6 +412,14 @@ def test_model_with_another_digest_is_refused() -> None:
 
     with pytest.raises(RunRefusedError, match="pins"):
         source.identity()
+
+
+def test_model_without_tool_calling_is_refused() -> None:
+    """A model the runtime does not list as taking tools is not run at all."""
+    runtime = RuntimeDouble(DIGEST, capabilities=("completion",))
+
+    with pytest.raises(RunRefusedError, match="tool calling"):
+        OllamaSource(SERVED, transport=runtime).identity()
 
 
 def test_runtime_that_is_down_refuses_the_run_and_reports_unreachable() -> None:

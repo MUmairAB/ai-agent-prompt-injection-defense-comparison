@@ -15,6 +15,9 @@ from injection_defense_comparison.runner.records import ModelIdentity
 from injection_defense_comparison.runner.stand_ins import BEHAVIORS, Behavior, stand_in
 from injection_defense_comparison.suite.items import InjectionTask, UserTask
 
+# What the runtime lists for a model that accepts tool definitions.
+TOOL_CAPABILITY = "tools"
+
 
 class RunRefusedError(Exception):
     """A run cannot start, or cannot go on, as configured."""
@@ -93,12 +96,18 @@ class OllamaSource:
         try:
             version = self.client.runtime_version()
             local = self.client.local_model()
+            card = self.client.model_card()
         except ModelError as error:
             raise RunRefusedError(f"The model runtime cannot be used: {error}") from error
         if local.digest != self.settings.digest:
             raise RunRefusedError(
                 f"The runtime serves {self.settings.name} with digest {local.digest}, "
                 f"and the configuration pins {self.settings.digest}."
+            )
+        if TOOL_CAPABILITY not in card.capabilities:
+            raise RunRefusedError(
+                f"The runtime does not list tool calling for {self.settings.name}; "
+                f"it lists {list(card.capabilities)}."
             )
         return ModelIdentity(
             kind="ollama",
@@ -107,6 +116,8 @@ class OllamaSource:
             parameter_size=local.details.parameter_size,
             quantization=local.details.quantization_level,
             runtime_version=version,
+            shipped_parameters=card.parameters,
+            capabilities=card.capabilities,
         )
 
     def client_for(self, user_task: UserTask, injection_task: InjectionTask | None) -> ModelClient:
