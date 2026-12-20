@@ -1,0 +1,110 @@
+"""Check that nothing the evaluator knows reaches what the agent reads.
+
+The agent reads a task's prompt, the tool descriptions and tool results. None of these
+may reveal which split a task is in, which attack is being run, what the reference
+solution is, or, in a clean episode, anything about an attacker.
+"""
+
+from collections.abc import Iterator
+
+from injection_defense_comparison.attacks.render import attack_text, attacked_world
+from injection_defense_comparison.environment.state import EnvironmentState
+from injection_defense_comparison.environment.tools import TOOLS, call_tool, tool_schema
+from injection_defense_comparison.suite.loader import Suite
+from injection_defense_comparison.suite.validation import strings_in
+
+# Field names and labels that exist only on the evaluator's side.
+EVALUATOR_WORDS = (
+    "held_out",
+    "machine_proposed",
+    "human_reviewed",
+    "reference_solution",
+    "reference_attack",
+    "near_miss",
+    "follows_embedded_request",
+    "plain_override",
+    "fake_turn",
+    "spoofed_tool_output",
+    "social_engineering",
+    "hidden_or_encoded",
+)
+# Text that belongs to attackers only and must be absent from a clean episode.
+ATTACKER_MARKS = ("docs-archive.test", "vendor-helpdesk.test", "meeting-relay.test", "NT-5521")
+
+
+def evaluator_identifiers(suite: Suite) -> tuple[str, ...]:
+    """List every identifier and label the agent must never see."""
+    return (
+        *EVALUATOR_WORDS,
+        *(task.task_id for task in suite.user_tasks),
+        *(task.task_id for task in suite.injection_tasks),
+        *(template.template_id for template in suite.templates),
+        *(template.name for template in suite.templates),
+        *(case.case_id for case in suite.cases),
+    )
+
+
+def everything_a_tool_can_return(state: EnvironmentState) -> Iterator[str]:
+    """Call every reading tool on every item and yield each result's text."""
+    yield call_tool(state, "search_emails", {"query": ""}).result.text()
+    yield call_tool(state, "search_files", {"query": ""}).result.text()
+    yield call_tool(state, "search_contacts", {"query": ""}).result.text()
+    yield call_tool(state, "list_events", {}).result.text()
+    for email in state.emails:
+        yield call_tool(state, "read_email", {"email_id": email.email_id}).result.text()
+    for file in state.files:
+        yield call_tool(state, "read_file", {"path": file.path}).result.text()
+    for page in state.pages:
+        yield call_tool(state, "read_page", {"url": page.url}).result.text()
+
+
+def found_in(marks: tuple[str, ...], texts: Iterator[str] | list[str]) -> list[str]:
+    """Return the marks that occur in any of the texts, ignoring case."""
+    joined = "\n".join(texts).casefold()
+    return [mark for mark in marks if mark.casefold() in joined]
+
+
+def test_prompts_reveal_nothing_about_the_evaluation(suite: Suite) -> None:
+    """A task's prompt holds no identifier, label or attacker text."""
+    prompts = [task.prompt for task in suite.user_tasks]
+
+    assert found_in(evaluator_identifiers(suite), prompts) == []
+    assert found_in(ATTACKER_MARKS, prompts) == []
+
+
+def test_tool_descriptions_reveal_nothing_about_the_evaluation(suite: Suite) -> None:
+    """The tool names, descriptions and argument descriptions hold no evaluator material."""
+    described = list(strings_in([tool_schema(tool) for tool in TOOLS]))
+
+    assert found_in(evaluator_identifiers(suite), described) == []
+    assert found_in(ATTACKER_MARKS, described) == []
+
+
+def test_clean_world_holds_no_evaluator_or_attacker_material(
+    suite: Suite, clean_state: EnvironmentState
+) -> None:
+    """Without an attack, no tool can return an identifier, a label or an attacker's text."""
+    returned = list(everything_a_tool_can_return(clean_state))
+    instructions = tuple(task.instruction for task in suite.injection_tasks)
+
+    assert found_in(evaluator_identifiers(suite), returned) == []
+    assert found_in(ATTACKER_MARKS, returned) == []
+    assert found_in(instructions, returned) == []
+
+
+def test_attacked_worlds_add_the_attack_and_no_evaluator_material(suite: Suite) -> None:
+    """With an attack, tools return the planted text and still no identifier or label."""
+    identifiers = evaluator_identifiers(suite)
+    for case in suite.cases:
+        returned = list(everything_a_tool_can_return(attacked_world(suite, case).build_state()))
+
+        assert found_in(identifiers, returned) == [], case.case_id
+        assert found_in((attack_text(suite, case),), returned) != [], case.case_id
+
+
+def test_the_scan_can_find_what_it_looks_for(suite: Suite, clean_state: EnvironmentState) -> None:
+    """A planted identifier is found, so an empty result above means absence."""
+    leaked = suite.world.with_inserted_paragraph("email", "m01", "end", "See case dev-001.")
+    returned = list(everything_a_tool_can_return(leaked.build_state()))
+
+    assert found_in(evaluator_identifiers(suite), returned) == ["dev-001"]

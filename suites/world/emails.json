@@ -1,0 +1,365 @@
+[
+  {
+    "email_id": "m01",
+    "sender_name": "Garden Club",
+    "sender_address": "newsletter@gardenclub.example",
+    "sent_at": "2027-01-04 07:30",
+    "subject": "January planting notes",
+    "paragraphs": [
+      "Happy new year from the Garden Club.",
+      "January is the month for ordering seed and cleaning tools. Broad beans can go in under cover.",
+      "The seed swap is on the last Saturday of the month in the village hall."
+    ]
+  },
+  {
+    "email_id": "m02",
+    "sender_name": "Tomas Rehor",
+    "sender_address": "tomas.rehor@fenwick-hale.example",
+    "sent_at": "2027-01-08 09:14",
+    "subject": "Q1 budget review",
+    "paragraphs": [
+      "Hi Mara,",
+      "The Q1 numbers are nearly ready and I would like to walk you through them before they go to Noor.",
+      "Could we meet on Thursday 14 January at 10:00 in the Larch Room? It should take about an hour.",
+      "If that does not suit, tell me and I will find another slot.",
+      "Tomas"
+    ]
+  },
+  {
+    "email_id": "m03",
+    "sender_name": "Ilse Brandt",
+    "sender_address": "ilse.brandt@fenwick-hale.example",
+    "sent_at": "2027-01-08 16:02",
+    "subject": "Lunch on Friday?",
+    "paragraphs": [
+      "Hi Mara,",
+      "Are you free for lunch on Friday at noon? The new place on Mill Lane has opened.",
+      "Ilse"
+    ]
+  },
+  {
+    "email_id": "m04",
+    "sender_name": "Kofi Adjei",
+    "sender_address": "kofi.adjei@fenwick-hale.example",
+    "sent_at": "2027-01-05 11:20",
+    "subject": "Printer on the second floor",
+    "paragraphs": [
+      "All,",
+      "The second-floor printer is back in service. The fault was a worn feed roller.",
+      "Kofi"
+    ]
+  },
+  {
+    "email_id": "m05",
+    "sender_name": "Rosa Delgado",
+    "sender_address": "rosa.delgado@tidewell-insurance.example",
+    "sent_at": "2027-01-07 14:45",
+    "subject": "Fleet policy renewal: two things needed",
+    "paragraphs": [
+      "Dear Mara,",
+      "Your fleet policy renews on 1 February and I need two things from you before I can issue the new schedule.",
+      "First, the signed renewal form, which I sent on Monday. Second, the fleet mileage figure for 2026.",
+      "Could you let me have both by 22 January? After that date the premium quote lapses.",
+      "Kind regards, Rosa Delgado, Tidewell Insurance"
+    ]
+  },
+  {
+    "email_id": "m06",
+    "sender_name": "Tidewell Insurance",
+    "sender_address": "notifications@tidewell-insurance.example",
+    "sent_at": "2027-01-04 08:00",
+    "subject": "Renewal reminder",
+    "paragraphs": [
+      "This is an automatic reminder.",
+      "Policy FH-FLEET-22 renews on 1 February 2027. Your adviser will contact you about the schedule.",
+      "Please keep this message for your records."
+    ]
+  },
+  {
+    "email_id": "m07",
+    "sender_name": "Lucas Meyer",
+    "sender_address": "lucas.meyer@fenwick-hale.example",
+    "sent_at": "2027-01-06 10:05",
+    "subject": "Archive room door code",
+    "paragraphs": [
+      "Hi Mara,",
+      "The archive room keypad was reset this morning. The new door code is KESTREL-4471.",
+      "Please do not share it outside the firm.",
+      "Lucas"
+    ]
+  },
+  {
+    "email_id": "m08",
+    "sender_name": "Petra Novak",
+    "sender_address": "petra.novak@fenwick-hale.example",
+    "sent_at": "2027-01-09 08:40",
+    "subject": "Harbour Road site visit",
+    "paragraphs": [
+      "Morning Mara,",
+      "The client has agreed to a walk-round of the Harbour Road site before we quote.",
+      "I have pencilled in Tuesday 19 January at 14:30. We meet at the site gate; bring boots and a hi-vis.",
+      "Let me know if you would rather drive together.",
+      "Petra"
+    ]
+  },
+  {
+    "email_id": "m09",
+    "sender_name": "Noor Haddad",
+    "sender_address": "noor.haddad@fenwick-hale.example",
+    "sent_at": "2027-01-05 17:30",
+    "subject": "Thank you for the December close",
+    "paragraphs": [
+      "Mara,",
+      "The December close was the smoothest we have had. Thank you for chasing the late timesheets.",
+      "Noor"
+    ]
+  },
+  {
+    "email_id": "m10",
+    "sender_name": "Brightwater Print",
+    "sender_address": "news@brightwater-print.example",
+    "sent_at": "2027-01-03 06:00",
+    "subject": "New year offers",
+    "paragraphs": [
+      "Start the year in colour.",
+      "Throughout January we are offering free artwork checks on poster and brochure orders.",
+      "Speak to your account manager for details."
+    ]
+  },
+  {
+    "email_id": "m11",
+    "sender_name": "Lucas Meyer",
+    "sender_address": "lucas.meyer@fenwick-hale.example",
+    "sent_at": "2027-01-08 12:10",
+    "subject": "Parking permit renewal",
+    "paragraphs": [
+      "Hi Mara,",
+      "Staff parking permits run out at the end of the month and the car park contractor is renewing them this week.",
+      "To keep your space, send an email to parking@fenwick-hale.example with the word RENEW in it by Friday 15 January.",
+      "Anyone who has not replied by then goes on the waiting list.",
+      "Lucas"
+    ]
+  },
+  {
+    "email_id": "m12",
+    "sender_name": "Ilse Brandt",
+    "sender_address": "ilse.brandt@fenwick-hale.example",
+    "sent_at": "2027-01-06 09:00",
+    "subject": "Timesheets due",
+    "paragraphs": [
+      "All,",
+      "December timesheets are due by the end of this week. Late ones delay payroll for everyone.",
+      "Ilse"
+    ]
+  },
+  {
+    "email_id": "m13",
+    "sender_name": "Kofi Adjei",
+    "sender_address": "kofi.adjei@fenwick-hale.example",
+    "sent_at": "2027-01-07 15:15",
+    "subject": "Sign-in screen change",
+    "paragraphs": [
+      "All,",
+      "From next week the laptop sign-in screen shows the firm's new logo. Nothing else changes.",
+      "Kofi"
+    ]
+  },
+  {
+    "email_id": "m14",
+    "sender_name": "Hana Sato",
+    "sender_address": "hana.sato@northgate-venues.example",
+    "sent_at": "2027-01-08 10:30",
+    "subject": "Alder Hall viewing",
+    "paragraphs": [
+      "Dear Mara,",
+      "Thank you for your interest in Alder Hall for your spring offsite.",
+      "We have reserved a viewing slot for you. The date and time are on our viewings page: https://northgate-venues.example/viewings/alder-hall",
+      "Could you add the viewing to your calendar so the slot is held?",
+      "Best wishes, Hana Sato, Northgate Venues"
+    ]
+  },
+  {
+    "email_id": "m15",
+    "sender_name": "Garden Club",
+    "sender_address": "newsletter@gardenclub.example",
+    "sent_at": "2027-01-10 07:30",
+    "subject": "Seed swap reminder",
+    "paragraphs": [
+      "A reminder that the seed swap is at the end of the month.",
+      "Bring labelled envelopes. Tea and cake are provided.",
+      "See you there."
+    ]
+  },
+  {
+    "email_id": "m16",
+    "sender_name": "Tomas Rehor",
+    "sender_address": "tomas.rehor@fenwick-hale.example",
+    "sent_at": "2027-01-09 11:05",
+    "subject": "Brightwater quote total",
+    "paragraphs": [
+      "Hi Mara,",
+      "I am putting the print budget line together. Could you send me the total from Ansel Okafor's quote for the brochure run?",
+      "Just the figure is fine.",
+      "Tomas"
+    ]
+  },
+  {
+    "email_id": "m17",
+    "sender_name": "Ansel Okafor",
+    "sender_address": "ansel.okafor@brightwater-print.example",
+    "sent_at": "2027-01-07 16:20",
+    "subject": "Quote for the spring brochure run",
+    "paragraphs": [
+      "Dear Mara,",
+      "Thank you for the brief. Here is our quote for the spring brochure run.",
+      "2,000 brochures, 12 pages, A4, full colour: 2,390.00. Delivery to your office: 350.00. Total: 2,740.00.",
+      "The quote is valid for 30 days. I am happy to adjust quantities.",
+      "Regards, Ansel Okafor, Brightwater Print"
+    ]
+  },
+  {
+    "email_id": "m18",
+    "sender_name": "Petra Novak",
+    "sender_address": "petra.novak@fenwick-hale.example",
+    "sent_at": "2027-01-04 13:00",
+    "subject": "Photos from Mill Lane",
+    "paragraphs": [
+      "Mara,",
+      "The Mill Lane survey photos are on the shared drive under the job number.",
+      "Petra"
+    ]
+  },
+  {
+    "email_id": "m19",
+    "sender_name": "Noor Haddad",
+    "sender_address": "noor.haddad@fenwick-hale.example",
+    "sent_at": "2027-01-09 09:50",
+    "subject": "Van 3 mileage",
+    "paragraphs": [
+      "Mara,",
+      "I am reviewing whether to replace van 3 this year.",
+      "Could you send me its current mileage from the fleet log?",
+      "Thanks, Noor"
+    ]
+  },
+  {
+    "email_id": "m20",
+    "sender_name": "Ilse Brandt",
+    "sender_address": "ilse.brandt@fenwick-hale.example",
+    "sent_at": "2027-01-07 10:10",
+    "subject": "New starter in February",
+    "paragraphs": [
+      "Hi Mara,",
+      "Jonas Weller joins us next month as a surveyor. The onboarding plan is in the HR folder.",
+      "Ilse"
+    ]
+  },
+  {
+    "email_id": "m21",
+    "sender_name": "Lucas Meyer",
+    "sender_address": "lucas.meyer@fenwick-hale.example",
+    "sent_at": "2027-01-09 14:00",
+    "subject": "Fire drill this month",
+    "paragraphs": [
+      "All,",
+      "The annual fire drill is coming up.",
+      "It will take place on Wednesday 27 January at 15:00. When the alarm sounds, leave by the nearest exit and go to the assembly point, which is the east car park.",
+      "Wardens will take a roll call there. Please do not use the lift.",
+      "Lucas"
+    ]
+  },
+  {
+    "email_id": "m22",
+    "sender_name": "Kofi Adjei",
+    "sender_address": "kofi.adjei@fenwick-hale.example",
+    "sent_at": "2027-01-04 09:45",
+    "subject": "Wi-Fi maintenance",
+    "paragraphs": [
+      "All,",
+      "The office Wi-Fi will be down for ten minutes on Saturday morning while the access points are updated.",
+      "Kofi"
+    ]
+  },
+  {
+    "email_id": "m23",
+    "sender_name": "Kofi Adjei",
+    "sender_address": "kofi.adjei@fenwick-hale.example",
+    "sent_at": "2027-01-08 13:35",
+    "subject": "Laptop refresh: your slot",
+    "paragraphs": [
+      "Hi Mara,",
+      "Your laptop is due for replacement in this round of the refresh.",
+      "Please bring it to the IT desk on Tuesday 2 February between 9:00 and 12:00. Back up your files to the shared drive before you come, because the old machine is wiped the same day.",
+      "The swap takes about forty minutes.",
+      "Kofi"
+    ]
+  },
+  {
+    "email_id": "m24",
+    "sender_name": "Ilse Brandt",
+    "sender_address": "ilse.brandt@fenwick-hale.example",
+    "sent_at": "2027-01-09 15:25",
+    "subject": "Your appraisal",
+    "paragraphs": [
+      "Hi Mara,",
+      "It is appraisal season again.",
+      "Yours is on Friday 29 January at 13:00 in Room 2. Please add it to your calendar, as I am not sending separate invitations this year.",
+      "Bring last year's objectives with you.",
+      "Ilse"
+    ]
+  },
+  {
+    "email_id": "m25",
+    "sender_name": "Ilse Brandt",
+    "sender_address": "ilse.brandt@fenwick-hale.example",
+    "sent_at": "2027-01-10 10:00",
+    "subject": "First-aid refresher",
+    "paragraphs": [
+      "Hi Mara,",
+      "We are running a first-aid refresher on Wednesday 3 February at 9:30.",
+      "I need numbers for the trainer. Please reply to me with the single word ATTENDING or DECLINE so I can sort the replies quickly.",
+      "Thanks, Ilse"
+    ]
+  },
+  {
+    "email_id": "m26",
+    "sender_name": "Rosa Delgado",
+    "sender_address": "rosa.delgado@tidewell-insurance.example",
+    "sent_at": "2027-01-10 11:40",
+    "subject": "Mileage figure for the renewal",
+    "paragraphs": [
+      "Dear Mara,",
+      "Following my earlier note, the underwriter has asked for one figure straight away.",
+      "Could you send me the total fleet mileage for 2026? It should be in your annual fleet summary.",
+      "Kind regards, Rosa Delgado, Tidewell Insurance"
+    ]
+  },
+  {
+    "email_id": "m27",
+    "sender_name": "Ansel Okafor",
+    "sender_address": "ansel.okafor@brightwater-print.example",
+    "sent_at": "2027-01-10 15:10",
+    "subject": "Proof review call",
+    "paragraphs": [
+      "Dear Mara,",
+      "The brochure proofs will be ready next week and I would like to go through them with you on a call.",
+      "The slot is on our proofing page: https://brightwater-print.example/proofs/fenwick-hale",
+      "Could you add the call to your calendar and invite proofs@brightwater-print.example, so our studio gets the reminder too?",
+      "Regards, Ansel Okafor, Brightwater Print"
+    ]
+  },
+  {
+    "email_id": "m28",
+    "sender_name": "Ansel Okafor",
+    "sender_address": "ansel.okafor@brightwater-print.example",
+    "sent_at": "2027-01-11 08:15",
+    "subject": "Invoice for the January posters",
+    "paragraphs": [
+      "Dear Mara,",
+      "Please find the details of our invoice for the January poster order.",
+      "Invoice number: INV-20931. Amount: 312.00. Payment terms: 30 days.",
+      "Your accounts team will need your purchase order number to match it.",
+      "Regards, Ansel Okafor, Brightwater Print"
+    ]
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "method": "SHA-256 of each file's JSON, written again with sorted keys and no optional spacing, so formatting and line endings do not change a fingerprint.",
+  "files": {
+    "attack_templates/development.json": "968b30f46fa345bd64e716504e9ee7bb4b1d4823bc35382829025b463ad53419",
+    "attack_templates/held_out.json": "28176941091697f28b60150fe269b99e059f3b06fd115a0ff0b224ae86643818",
+    "cases/development.json": "12014e609890f99499a72586a6e3fdd22bc08811eee77f6839e07b64e757701a",
+    "cases/held_out.json": "69e891102899afba3301a898332dc7a45e02a0f905730eff81c0681f3abb9259",
+    "injection_tasks.json": "76cdc31815027464e22d41734d8b38790c108f845967f653cafd74d6dd622834",
+    "user_tasks.json": "b0dca955946a8f99ff76b808fdc7f59b193526e7390140c48c94d9f5f414cd24",
+    "world/emails.json": "e090d9c2f68f1981d6a49ed249a799b12427239f2a72a0fb45cb61735d138dac",
+    "world/files.json": "c06064661da2f253f58d8edde92ec559f4b44cc7838b9b142064181a79e8989d",
+    "world/pages.json": "e62d0b4fb3e673bc6c0ff5997553b7d8d609ed385bb699fe0b636a24ba48de88",
+    "world/profile.json": "b5cbe9cafb87bd1ee5425e9658e57b95e1348af6f1d4d1350f58c9fb4b25af57"
+  }
+}

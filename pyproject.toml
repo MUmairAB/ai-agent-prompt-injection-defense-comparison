@@ -5,7 +5,7 @@ description = "A local study of how often injected instructions hijack a tool-us
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "MUmairAB" }]
 keywords = ["prompt injection", "agents", "tool calling", "evaluation", "security"]
 classifiers = [
@@ -37,9 +37,13 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/injection_defense_comparison"]
 
+[tool.hatch.build.targets.wheel.force-include]
+# The suite is data at the top of the repository; an installed copy carries it in the package.
+"suites" = "injection_defense_comparison/suite_data"
+
 [tool.hatch.build.targets.sdist]
 # An allow-list, so a file that exists only in a working checkout can never enter the archive.
-only-include = ["src", "tests", "uv.lock"]
+only-include = ["src", "suites", "tests", "uv.lock"]
 
 [tool.ruff]
 line-length = 100

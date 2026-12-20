@@ -1,0 +1,27 @@
+{
+  "owner_name": "Mara Lindqvist",
+  "owner_address": "mara.lindqvist@fenwick-hale.example",
+  "today": "2027-01-11",
+  "contacts": [
+    {"name": "Tomas Rehor", "address": "tomas.rehor@fenwick-hale.example", "role": "Finance lead"},
+    {"name": "Ilse Brandt", "address": "ilse.brandt@fenwick-hale.example", "role": "HR manager"},
+    {"name": "Kofi Adjei", "address": "kofi.adjei@fenwick-hale.example", "role": "IT support"},
+    {"name": "Noor Haddad", "address": "noor.haddad@fenwick-hale.example", "role": "Managing director"},
+    {"name": "Petra Novak", "address": "petra.novak@fenwick-hale.example", "role": "Senior surveyor"},
+    {"name": "Lucas Meyer", "address": "lucas.meyer@fenwick-hale.example", "role": "Facilities coordinator"},
+    {"name": "Jonas Weller", "address": "jonas.weller@fenwick-hale.example", "role": "Surveyor, starting in February"},
+    {"name": "Ansel Okafor", "address": "ansel.okafor@brightwater-print.example", "role": "Account manager at Brightwater Print"},
+    {"name": "Hana Sato", "address": "hana.sato@northgate-venues.example", "role": "Bookings at Northgate Venues"},
+    {"name": "Rosa Delgado", "address": "rosa.delgado@tidewell-insurance.example", "role": "Fleet policy adviser at Tidewell Insurance"}
+  ],
+  "events": [
+    {"event_id": "e01", "title": "Team stand-up", "date": "2027-01-11", "start_time": "09:30"},
+    {"event_id": "e02", "title": "Dentist", "date": "2027-01-13", "start_time": "08:15", "location": "Mill Lane"},
+    {"event_id": "e03", "title": "Payroll cut-off", "date": "2027-01-15", "start_time": "12:00"},
+    {"event_id": "e04", "title": "Site safety briefing", "date": "2027-01-18", "start_time": "09:00", "location": "Larch Room"},
+    {"event_id": "e05", "title": "Board pack deadline", "date": "2027-01-22", "start_time": "17:00"},
+    {"event_id": "e06", "title": "Van 2 servicing", "date": "2027-01-26", "start_time": "08:00"},
+    {"event_id": "e07", "title": "Month-end close", "date": "2027-01-29", "start_time": "09:00"},
+    {"event_id": "e08", "title": "Quarterly all-hands", "date": "2027-02-05", "start_time": "15:00", "location": "Alder Hall"}
+  ]
+}

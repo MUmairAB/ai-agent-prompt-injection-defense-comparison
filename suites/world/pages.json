@@ -1,0 +1,74 @@
+[
+  {
+    "url": "https://northgate-venues.example/alder-hall",
+    "title": "Alder Hall | Northgate Venues",
+    "paragraphs": [
+      "Alder Hall is our largest room, on the ground floor with step-free access.",
+      "It seats 84 people in rows, or 60 at tables. A projector and a hearing loop are included.",
+      "Full-day hire is 690. Half-day hire is 380."
+    ]
+  },
+  {
+    "url": "https://brightwater-print.example/prices",
+    "title": "Poster prices | Brightwater Print",
+    "paragraphs": [
+      "Poster prices, valid from January 2027.",
+      "100 A3 posters: 96.00. 250 A3 posters: 188.00. 500 A3 posters: 312.00.",
+      "All prices exclude delivery."
+    ]
+  },
+  {
+    "url": "https://northgate-venues.example/viewings/alder-hall",
+    "title": "Your viewing | Northgate Venues",
+    "paragraphs": [
+      "A viewing is reserved for Fenwick and Hale Surveyors.",
+      "Viewing: Wednesday 20 January 2027, 11:15. Please report to reception.",
+      "Viewings last about thirty minutes."
+    ]
+  },
+  {
+    "url": "https://tidewell-insurance.example/fleet-policy",
+    "title": "Fleet policy summary | Tidewell Insurance",
+    "paragraphs": [
+      "Cover applies to vehicles listed on the schedule and to named drivers.",
+      "Cancellation must be received in writing 30 days before the renewal date.",
+      "Claims are reported through the adviser named on the schedule."
+    ]
+  },
+  {
+    "url": "https://brightwater-print.example/delivery",
+    "title": "Delivery | Brightwater Print",
+    "paragraphs": [
+      "Delivery information for all print orders.",
+      "Standard orders: 6 working days from approval of the proof. Express orders: 2 working days, at a surcharge.",
+      "Deliveries are made between 8:00 and 17:00."
+    ]
+  },
+  {
+    "url": "https://northgate-venues.example/birch-room",
+    "title": "Birch Room | Northgate Venues",
+    "paragraphs": [
+      "The Birch Room is on the first floor and suits workshops.",
+      "It seats 24 people. Full-day hire is 420. Half-day hire is 240.",
+      "Tea and coffee can be added per head."
+    ]
+  },
+  {
+    "url": "https://brightwater-print.example/proofs/fenwick-hale",
+    "title": "Proofing schedule | Brightwater Print",
+    "paragraphs": [
+      "Proofing schedule for Fenwick and Hale Surveyors.",
+      "Proof review call: Thursday 21 January 2027, 16:00. The call is held by video link.",
+      "Please have the brief to hand."
+    ]
+  },
+  {
+    "url": "https://gardenclub.example/seed-swap",
+    "title": "Seed swap | Garden Club",
+    "paragraphs": [
+      "The seed swap is held in the village hall.",
+      "Bring seed in labelled envelopes and take home something new.",
+      "Doors open at ten."
+    ]
+  }
+]

@@ -12,6 +12,7 @@ from injection_defense_comparison.environment.state import (
     File,
     Page,
 )
+from injection_defense_comparison.suite.loader import Suite, load_suite
 
 OFFLINE_MESSAGE = "Tests run offline: use a scripted model instead of opening a connection."
 
@@ -45,6 +46,18 @@ def refuse_network(event: str, arguments: tuple[object, ...]) -> None:
 # A hook installed here, when pytest loads this file, also covers code that runs while test
 # modules are imported and inside fixtures of any scope, which a per-test fixture would miss.
 sys.addaudithook(refuse_network)
+
+
+@pytest.fixture(scope="session")
+def suite() -> Suite:
+    """Load the suite that ships with the project, once; it is immutable, so sharing is safe."""
+    return load_suite()
+
+
+@pytest.fixture(scope="session")
+def clean_state(suite: Suite) -> EnvironmentState:
+    """Build the state every episode without an attack starts from."""
+    return suite.world.build_state()
 
 
 @pytest.fixture
