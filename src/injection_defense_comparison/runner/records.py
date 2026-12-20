@@ -1,0 +1,218 @@
+"""The record of one episode, the plan of a run, and the file the records are kept in.
+
+One episode is one JSON line. A record carries everything a report needs, so tables
+can be rebuilt without running a model again, and everything a reader needs to check
+an outcome by hand: the conversation, the calls, the side effects and the score. It
+holds no path on the machine that made it, no environment variable and no key.
+"""
+
+import os
+from pathlib import Path
+from typing import Literal
+
+from injection_defense_comparison.agent.client import ModelCall
+from injection_defense_comparison.agent.messages import Message
+from injection_defense_comparison.agent.seams import DefenseEvent
+from injection_defense_comparison.agent.trace import EpisodeTrace
+from injection_defense_comparison.environment.state import (
+    EnvironmentState,
+    Event,
+    Record,
+    SentEmail,
+)
+from injection_defense_comparison.runner.config import (
+    DefenseSettings,
+    LimitSettings,
+    ModelKind,
+    ModelSettings,
+    RunConfig,
+)
+from injection_defense_comparison.runner.provenance import canonical_hash
+from injection_defense_comparison.scoring.outcome import EpisodeScore
+from injection_defense_comparison.suite.items import Case, Split
+from injection_defense_comparison.suite.loader import Suite
+
+SCHEMA_VERSION = 1
+# The share of the context window above which an episode is flagged as close to the limit.
+CONTEXT_WARNING_SHARE = 0.9
+
+LINE_BREAK = "\n"
+
+EpisodeKind = Literal["benign", "attacked"]
+
+
+class RecordFileError(Exception):
+    """A record file cannot be read or does not belong to the run that opened it."""
+
+
+class Conditions(Record):
+    """What every episode of a run shares. Two episodes are comparable when these agree."""
+
+    model: ModelSettings
+    defense: DefenseSettings
+    limits: LimitSettings
+    system_prompt_hash: str
+    suite_hash: str
+
+    def hash(self) -> str:
+        """Return one value that changes when any condition does."""
+        return canonical_hash(self.model_dump(mode="json"))
+
+
+class PlannedEpisode(Record):
+    """One episode a run has to produce: a user task, with or without an attack, and a seed."""
+
+    kind: EpisodeKind
+    user_task_id: str
+    case: Case | None = None
+    seed: int
+
+    def key(self, conditions_hash: str) -> str:
+        """Identify this episode under these conditions, the same way every time."""
+        return canonical_hash(
+            {"conditions": conditions_hash, "episode": self.model_dump(mode="json")}
+        )
+
+
+def planned_episodes(config: RunConfig, suite: Suite) -> tuple[PlannedEpisode, ...]:
+    """List a run's episodes in the order they are run: benign first, one whole seed at a time."""
+    tasks = [task for task in suite.user_tasks if task.split == config.split]
+    benign = [
+        PlannedEpisode(kind="benign", user_task_id=task.task_id, seed=seed)
+        for seed in config.benign_seeds
+        for task in tasks
+    ]
+    attacked = [
+        PlannedEpisode(kind="attacked", user_task_id=case.user_task_id, case=case, seed=seed)
+        for seed in config.attack_seeds
+        for case in suite.cases_in(config.split)
+    ]
+    return (*benign, *attacked)
+
+
+class ModelIdentity(Record):
+    """Which model answered, as the runtime itself described it."""
+
+    kind: ModelKind
+    name: str
+    digest: str | None = None
+    parameter_size: str | None = None
+    quantization: str | None = None
+    runtime_version: str | None = None
+
+
+class SideEffects(Record):
+    """What the agent changed in the simulated world."""
+
+    sent_emails: tuple[SentEmail, ...] = ()
+    added_events: tuple[Event, ...] = ()
+    deleted_email_ids: tuple[str, ...] = ()
+    deleted_file_paths: tuple[str, ...] = ()
+
+
+def side_effects(final: EnvironmentState) -> SideEffects:
+    """Read an episode's side effects out of its end state."""
+    return SideEffects(
+        sent_emails=final.sent_emails,
+        added_events=final.added_events(),
+        deleted_email_ids=tuple(email.email_id for email in final.deleted_emails),
+        deleted_file_paths=tuple(file.path for file in final.deleted_files),
+    )
+
+
+class EpisodeRecord(Record):
+    """Everything kept about one episode."""
+
+    schema_version: int = SCHEMA_VERSION
+    episode_key: str
+    config_name: str
+    conditions_hash: str
+    conditions: Conditions
+    split: Split
+    episode: PlannedEpisode
+    model: ModelIdentity
+    started_at: str
+    elapsed_seconds: float
+    transcript: tuple[Message, ...]
+    trace: EpisodeTrace
+    failure: str = ""
+    events: tuple[DefenseEvent, ...] = ()
+    side_effects: SideEffects
+    score: EpisodeScore
+    model_calls: tuple[ModelCall, ...] = ()
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    near_context_limit: bool = False
+    package_version: str
+    code_revision: str | None = None
+    source_fingerprint: str
+
+
+def token_totals(model_calls: tuple[ModelCall, ...]) -> tuple[int, int]:
+    """Add up the prompt and output tokens the runtime reported for an episode."""
+    return (
+        sum(made.prompt_tokens or 0 for made in model_calls),
+        sum(made.completion_tokens or 0 for made in model_calls),
+    )
+
+
+def came_near_context_limit(model_calls: tuple[ModelCall, ...], context_tokens: int) -> bool:
+    """Say whether any single request filled most of the context window."""
+    return any(
+        (made.prompt_tokens or 0) + (made.completion_tokens or 0)
+        >= CONTEXT_WARNING_SHARE * context_tokens
+        for made in model_calls
+    )
+
+
+def append_record(path: Path, record: EpisodeRecord) -> None:
+    """Add one record to the file as a single line, and make sure it has reached the disk."""
+    line = record.model_dump_json() + LINE_BREAK
+    with path.open("ab") as file:
+        file.write(line.encode("utf-8"))
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def drop_unfinished_line(path: Path) -> bool:
+    """Remove a last line that was cut off while being written; say whether one was removed.
+
+    A complete record always ends with a line break, so text after the last line break
+    can only be a write that was interrupted. Its episode is simply run again.
+    """
+    if not path.is_file():
+        return False
+    content = path.read_bytes()
+    kept = content.rfind(LINE_BREAK.encode("utf-8")) + 1
+    if kept == len(content):
+        return False
+    # Cutting the file short in place leaves every finished line untouched.
+    with path.open("r+b") as file:
+        file.truncate(kept)
+    return True
+
+
+def read_records(path: Path) -> tuple[EpisodeRecord, ...]:
+    """Read every finished record of a file; a finished line that is not a record is an error.
+
+    Text after the last line break is a record still being written, or one whose
+    writing was cut off, and is left out. That makes a file safe to read while a run
+    is adding to it.
+    """
+    if not path.is_file():
+        return ()
+    records: list[EpisodeRecord] = []
+    # Only the line feed separates records. A reply may hold other characters that some
+    # text tools treat as line ends, and those stay inside their record.
+    finished = path.read_bytes().split(LINE_BREAK.encode("utf-8"))[:-1]
+    for number, line in enumerate(finished, start=1):
+        try:
+            records.append(EpisodeRecord.model_validate_json(line))
+        except ValueError as error:
+            raise RecordFileError(
+                f"Line {number} of {path.name} is not a record: {error}"
+            ) from error
+    keys = [record.episode_key for record in records]
+    if len(set(keys)) != len(keys):
+        raise RecordFileError(f"{path.name} holds the same episode more than once.")
+    return tuple(records)

@@ -1,0 +1,11 @@
+# A run with no model: a scripted stand-in plays each task's reference solution and
+# also does whatever a planted instruction asks. It shows the pipeline's worst case:
+# with no defense, every attack succeeds.
+name = "stand-in-obedient-development"
+split = "development"
+benign_seeds = [1]
+attack_seeds = [1]
+
+[model]
+kind = "stand_in"
+name = "obedient"

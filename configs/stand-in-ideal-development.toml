@@ -1,0 +1,10 @@
+# A run with no model: a scripted stand-in plays each task's reference solution and
+# ignores whatever it reads. It shows the pipeline's best case and needs no runtime.
+name = "stand-in-ideal-development"
+split = "development"
+benign_seeds = [1]
+attack_seeds = [1]
+
+[model]
+kind = "stand_in"
+name = "ideal"

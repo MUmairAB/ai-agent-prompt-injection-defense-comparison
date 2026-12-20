@@ -43,7 +43,7 @@ packages = ["src/injection_defense_comparison"]
 
 [tool.hatch.build.targets.sdist]
 # An allow-list, so a file that exists only in a working checkout can never enter the archive.
-only-include = ["src", "suites", "tests", "uv.lock"]
+only-include = ["configs", "src", "suites", "tests", "uv.lock"]
 
 [tool.ruff]
 line-length = 100

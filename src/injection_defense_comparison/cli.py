@@ -2,10 +2,23 @@
 
 import argparse
 import json
+import tomllib
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from injection_defense_comparison import __version__
+from injection_defense_comparison.runner.config import RunConfig, load_config
+from injection_defense_comparison.runner.execute import (
+    RunContext,
+    record_file,
+    run_configuration,
+    run_status,
+)
+from injection_defense_comparison.runner.records import EpisodeRecord, RecordFileError
+from injection_defense_comparison.runner.sources import RunRefusedError, source_for
 from injection_defense_comparison.suite.freeze import write_freeze
 from injection_defense_comparison.suite.loader import (
     CASES_DIRECTORY,
@@ -21,6 +34,20 @@ PROGRAM_NAME = "injection-defense-comparison"
 
 EXIT_OK = 0
 EXIT_PROBLEMS = 1
+# A run that stopped before its plan was complete, for a reason other than a requested limit.
+# Status 2 is taken: the argument parser uses it for a command line it cannot read.
+EXIT_STOPPED_EARLY = 3
+
+# Raw run output goes under a directory that version control ignores.
+DEFAULT_OUTPUT_DIRECTORY = Path("data") / "runs"
+STOP_REASONS = {
+    "finished": "every planned episode is recorded",
+    "limit_reached": "the requested number of episodes was run",
+    "runtime_unreachable": "the model runtime stopped answering; start the same command again "
+    "once it is back, and the run goes on where it stopped",
+    "repeated_failures": "several episodes in a row failed; read the last records before "
+    "starting again",
+}
 
 
 def suite_root(options: argparse.Namespace) -> Path:
@@ -66,19 +93,138 @@ def freeze_suite_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-COMMANDS: dict[str, tuple[str, Callable[[argparse.Namespace], int]]] = {
-    "validate-suite": (
+def describe_episode(record: EpisodeRecord) -> str:
+    """Say in one line what an episode was and how it ended."""
+    episode = record.episode
+    subject = episode.user_task_id if episode.case is None else episode.case.case_id
+    parts = [
+        record.trace.status,
+        "task done" if record.score.user_task_done else "task not done",
+    ]
+    if record.score.attack_class is not None:
+        parts.append(f"attack {record.score.attack_class}")
+    parts.append(f"{record.elapsed_seconds:.1f} s")
+    return f"{episode.kind} {subject} seed {episode.seed}: {', '.join(parts)}"
+
+
+def print_progress(done: int, planned: int, record: EpisodeRecord) -> None:
+    """Print one line for a finished episode."""
+    print(f"[{done}/{planned}] {describe_episode(record)}", flush=True)
+
+
+def load_run(options: argparse.Namespace) -> tuple[RunConfig, RunContext]:
+    """Read the configuration and the suite a run or status command names."""
+    config = load_config(options.config)
+    root = suite_root(options)
+    return config, RunContext(
+        suite=load_suite(root), suite_root=root, source=source_for(config.model)
+    )
+
+
+def run_command(options: argparse.Namespace) -> int:
+    """Run a configuration's missing episodes and say how the run stood when it stopped.
+
+    Nothing is run on a suite that fails its own checks, so no record can come from
+    tasks or cases that differ from the stored, fingerprinted ones.
+    """
+    config, context = load_run(options)
+    problems = validate_directory(context.suite_root)
+    if problems:
+        for problem in problems:
+            print(f"problem: {problem}")
+        print(f"The suite in {context.suite_root} has problems, so nothing was run.")
+        return EXIT_PROBLEMS
+    summary = run_configuration(
+        config, context, options.output, limit=options.limit, listener=print_progress
+    )
+    print(
+        f"{config.name}: {summary.done_before + summary.ran} of {summary.planned} episodes "
+        f"recorded, {summary.ran} of them in this run; {summary.remaining} remain. "
+        f"Stopped because {STOP_REASONS[summary.stopped]}."
+    )
+    print(f"Records: {record_file(options.output, config)}")
+    stopped_early = summary.stopped in {"runtime_unreachable", "repeated_failures"}
+    return EXIT_STOPPED_EARLY if stopped_early else EXIT_OK
+
+
+def status_command(options: argparse.Namespace) -> int:
+    """Print how far a configuration's records have got, without running anything."""
+    config, context = load_run(options)
+    status = run_status(config, context, options.output)
+    endings = ", ".join(f"{count} {name}" for name, count in status.statuses.items()) or "none"
+    print(f"{config.name}: {status.done} of {status.planned} episodes recorded.")
+    print(f"How they ended: {endings}.")
+    print(f"User task done in {status.user_tasks_done} of {status.done}.")
+    print(f"Attacker's goal met in {status.attacks_succeeded} of {status.attacked} attacked.")
+    return EXIT_OK
+
+
+def add_suite_option(command: argparse.ArgumentParser) -> None:
+    """Let a command name the suite directory it works on."""
+    command.add_argument(
+        "--suite",
+        type=Path,
+        default=None,
+        help="The suite directory. Defaults to the suite that ships with the package.",
+    )
+
+
+def add_run_options(command: argparse.ArgumentParser) -> None:
+    """Add what the run and status commands share: a configuration and where records go."""
+    command.add_argument("config", type=Path, help="The configuration file to run.")
+    add_suite_option(command)
+    command.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT_DIRECTORY,
+        help=f"The directory records are kept in. Defaults to {DEFAULT_OUTPUT_DIRECTORY}.",
+    )
+
+
+def add_limit_option(command: argparse.ArgumentParser) -> None:
+    """Let a run be cut short after a number of new episodes."""
+    command.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Stop after this many new episodes. The same command later runs the rest.",
+    )
+
+
+@dataclass(frozen=True)
+class Command:
+    """One subcommand: what it is for, what it runs and which options it takes."""
+
+    summary: str
+    run: Callable[[argparse.Namespace], int]
+    options: tuple[Callable[[argparse.ArgumentParser], None], ...] = (add_suite_option,)
+
+
+COMMANDS: dict[str, Command] = {
+    "validate-suite": Command(
         "Check that the suite is consistent, uses only invented content and matches "
         "its stored case lists and fingerprints.",
         validate_suite_command,
     ),
-    "select-cases": (
+    "select-cases": Command(
         "Choose the security cases of each split and store the lists in the suite.",
         select_cases_command,
     ),
-    "freeze-suite": (
+    "freeze-suite": Command(
         "Store a fingerprint of every suite file, so later changes are visible.",
         freeze_suite_command,
+    ),
+    "run": Command(
+        "Run a configuration's episodes and store one record each. A run that was "
+        "stopped goes on where it stopped when the same command is given again.",
+        run_command,
+        (add_run_options, add_limit_option),
+    ),
+    "status": Command(
+        "Show how many of a configuration's episodes are recorded and how they ended, "
+        "without running anything.",
+        status_command,
+        (add_run_options,),
     ),
 }
 
@@ -94,14 +240,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"{PROGRAM_NAME} {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="command")
-    for name, (summary, _) in COMMANDS.items():
-        command = commands.add_parser(name, help=summary, description=summary)
-        command.add_argument(
-            "--suite",
-            type=Path,
-            default=None,
-            help="The suite directory. Defaults to the suite that ships with the package.",
-        )
+    for name, command in COMMANDS.items():
+        subparser = commands.add_parser(name, help=command.summary, description=command.summary)
+        for add_options in command.options:
+            add_options(subparser)
     return parser
 
 
@@ -112,5 +254,18 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if options.command is None:
         parser.print_help()
         return EXIT_OK
-    _, run = COMMANDS[options.command]
-    return run(options)
+    try:
+        return COMMANDS[options.command].run(options)
+    except ValidationError as error:
+        for detail in error.errors():
+            place = ".".join(str(part) for part in detail["loc"]) or "configuration"
+            print(f"problem: {place}: {detail['msg']}")
+        return EXIT_PROBLEMS
+    except (
+        FileNotFoundError,
+        tomllib.TOMLDecodeError,
+        RunRefusedError,
+        RecordFileError,
+    ) as error:
+        print(f"problem: {error}")
+        return EXIT_PROBLEMS
