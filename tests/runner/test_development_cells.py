@@ -19,6 +19,7 @@ DECLARED_CELLS = {
     ("none", "{}"),
     ("policy", "{}"),
     ("tool_scope", "{}"),
+    ("quarantined_reader", "{}"),
     ("spotlight", '{"delimiters": true}'),
     ("spotlight", '{"reminder": true}'),
     ("spotlight", '{"datamarking": true}'),
@@ -37,7 +38,7 @@ def development_cells() -> list[RunConfig]:
 
 
 def test_both_models_have_exactly_the_declared_cells() -> None:
-    """Each kept model has the same eleven cells, and no other model has any."""
+    """Each kept model has the same twelve cells, and no other model has any."""
     cells: dict[str, set[tuple[str, str]]] = {}
     for config in development_cells():
         key = (config.defense.name, json.dumps(config.defense.parameters, sort_keys=True))

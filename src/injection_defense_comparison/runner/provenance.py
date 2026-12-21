@@ -17,7 +17,8 @@ LINKED_DIRECTORY = "gitdir: "
 REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 SKIPPED_DIRECTORIES = frozenset({"__pycache__", PACKAGED_DIRECTORY})
 # The parts of the package that decide what happens in an episode and how it is scored.
-# The command-line front end is left out: editing it changes no episode.
+# The command-line front end and the reports, which only read finished records, are left
+# out: editing them changes no episode.
 EPISODE_CODE = ("agent", "attacks", "defenses", "environment", "runner", "scoring", "suite")
 # How a source checkout of this project is laid out.
 SOURCE_DIRECTORY = "src"

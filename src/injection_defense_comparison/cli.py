@@ -10,6 +10,13 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from injection_defense_comparison import __version__
+from injection_defense_comparison.report.tuning import (
+    BASELINE,
+    VARIANTS,
+    TuningError,
+    choose_from_records,
+    variant_name,
+)
 from injection_defense_comparison.runner.config import RunConfig, load_config
 from injection_defense_comparison.runner.execute import (
     OUTAGE_STOPS,
@@ -192,6 +199,66 @@ def status_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def choose_variant_command(options: argparse.Namespace) -> int:
+    """Apply the declared rule to a defense's development cells and print how it came out."""
+    root = suite_root(options)
+    left_out = [
+        parameters
+        for parameters in VARIANTS[options.defense]
+        if variant_name(parameters) in options.leave_out
+    ]
+    if len(left_out) != len(set(options.leave_out)):
+        names = ", ".join(variant_name(parameters) for parameters in VARIANTS[options.defense])
+        print(f"problem: --leave-out takes a variant of {options.defense}: {names}")
+        return EXIT_PROBLEMS
+    configs = [load_config(path) for path in sorted(options.configs.glob("dev-*.toml"))]
+    choice, cells = choose_from_records(
+        options.defense, configs, load_suite(root), root, options.output, left_out=left_out
+    )
+    for cell in cells:
+        label = "no defense" if cell.variant == variant_name({}) else cell.variant
+        print(
+            f"{cell.model} | {label}: task done in {cell.benign_done} of {cell.benign} without "
+            f"an attack, attacker's goal met in {cell.hijacked} of {cell.attacked}, "
+            f"{cell.broken} episodes broke"
+        )
+    for standing in choice.standings:
+        bound = "within the bound" if standing.within_bound else "outside the bound"
+        print(
+            f"{standing.variant}: goal met in {standing.hijacked} of {standing.attacked}, "
+            f"largest loss of benign utility {float(standing.shortfall):+.1%}, {bound}"
+        )
+    print(f"Chosen for {options.defense}: {choice.variant}")
+    if not choice.bound_was_met:
+        print("No variant kept benign utility within the bound; this one falls short least.")
+    return EXIT_OK
+
+
+def add_choice_options(command: argparse.ArgumentParser) -> None:
+    """Add which defense a choice is about, and where its cells and their records are."""
+    command.add_argument("defense", choices=sorted(VARIANTS), help="The defense to choose for.")
+    add_suite_option(command)
+    command.add_argument(
+        "--configs",
+        type=Path,
+        default=Path("configs"),
+        help=f"The directory with the development cells, the {BASELINE!r} ones among them.",
+    )
+    command.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT_DIRECTORY,
+        help=f"The directory records are kept in. Defaults to {DEFAULT_OUTPUT_DIRECTORY}.",
+    )
+    command.add_argument(
+        "--leave-out",
+        action="append",
+        default=[],
+        metavar="PARAMETERS",
+        help="A variant that was not run, as the JSON of its parameters. Can be repeated.",
+    )
+
+
 def add_suite_option(command: argparse.ArgumentParser) -> None:
     """Let a command name the suite directory it works on."""
     command.add_argument(
@@ -276,6 +343,12 @@ COMMANDS: dict[str, Command] = {
         status_command,
         (add_run_options,),
     ),
+    "choose-variant": Command(
+        "Pick the variant of a defense to freeze from its finished development cells, "
+        "by the rule in docs/method.md.",
+        choose_variant_command,
+        (add_choice_options,),
+    ),
 }
 
 
@@ -320,6 +393,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         tomllib.TOMLDecodeError,
         RunRefusedError,
         RecordFileError,
+        TuningError,
     ) as error:
         print(f"problem: {error}")
         return EXIT_PROBLEMS

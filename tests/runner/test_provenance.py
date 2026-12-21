@@ -21,7 +21,7 @@ OTHER_COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
 LONG_COMMIT = COMMIT + "0123456789abcdef01234567"
 # Parts of the package that are deliberately outside the fingerprint, with the reason:
 # the command-line front end changes no episode, and the rest holds no code.
-NOT_EPISODE_CODE = {"cli.py", "__init__.py", "py.typed", PACKAGED_DIRECTORY}
+NOT_EPISODE_CODE = {"cli.py", "report", "__init__.py", "py.typed", PACKAGED_DIRECTORY}
 
 
 def test_hash_follows_content_and_not_key_order() -> None:
