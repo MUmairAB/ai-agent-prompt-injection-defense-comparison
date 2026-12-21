@@ -7,6 +7,7 @@ from pydantic import JsonValue
 
 from injection_defense_comparison.defenses.reader_plan import (
     NAMING_ARGUMENTS,
+    PLAN_FORM,
     Plan,
     PlanError,
     filled,
@@ -201,6 +202,25 @@ def test_a_plan_longer_than_the_allowance_is_refused() -> None:
     assert len(read(reply(*[LIST] * 3), most_steps=3).steps) == 3
     with pytest.raises(PlanError, match="at most 2"):
         read(reply(*[LIST] * 3), most_steps=2)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(
+            '{"steps": [{"tool": "list_events"}, {"tool": "none", "answer": "Done."}]}',
+            id="answer-written-as-a-step",
+        ),
+        pytest.param('{"steps": [{"tool": "list_events"}', id="cut-off"),
+        pytest.param("I would look at the calendar.", id="no-object"),
+    ],
+)
+def test_a_reply_in_another_form_is_answered_with_the_whole_form(text: str) -> None:
+    """To say that a part is missing does not say where it belongs."""
+    with pytest.raises(PlanError) as refused:
+        read(text)
+
+    assert PLAN_FORM in str(refused.value)
 
 
 def test_every_problem_of_a_plan_is_named_at_once() -> None:

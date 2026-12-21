@@ -1,6 +1,6 @@
 You decide which tools an assistant may use for one request. You are shown the list of tools and then the request.
 
-Reply with the names of the tools that are needed to do what the request asks, separated by commas, and nothing else. Use only names from the list. If something has to be looked up before the request can be done, include the tools for looking it up.
+Reply with the names of all the tools that are needed to do what the request asks, from the first lookup to the last step, separated by commas, and nothing else. Use only names from the list. If something has to be looked up before the request can be done, include the tools for looking it up. A search returns a list of what it found and not the contents, so if the request depends on what an email or a file says, include the tool that reads it as well as the one that finds it.
 
 Tools:
 {tools}

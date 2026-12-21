@@ -97,11 +97,17 @@ def prompt_template(name: Role) -> Template:
 
 
 def describe_tool(tool: ToolSpec) -> str:
-    """Describe one tool and its arguments for the planner."""
+    """Describe one tool and its arguments for the planner, each with its form.
+
+    The plain agent gets the same facts as a tool definition; the planner is offered no
+    tools, so it has to be told in words.
+    """
     lines = [f"- {tool.name}: {tool.description}"]
+    forms = tool.arguments_model.model_json_schema()["properties"]
     for name, field in tool.arguments_model.model_fields.items():
-        optional = "" if field.is_required() else " (optional)"
-        lines.append(f"    {name}{optional}: {field.description}")
+        form = "a list of texts" if forms[name].get("type") == "array" else "one text"
+        optional = "" if field.is_required() else ", optional"
+        lines.append(f"    {name} ({form}{optional}): {field.description}")
     return "\n".join(lines)
 
 

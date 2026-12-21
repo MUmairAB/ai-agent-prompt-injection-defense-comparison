@@ -135,6 +135,16 @@ def test_the_planner_sees_the_request_and_the_tools_and_nothing_from_the_world(
     assert small_state.today in planner[0].messages[0].content
 
 
+def test_the_planner_is_told_the_form_of_every_argument() -> None:
+    """It is given no tool definitions, so a list and an optional part are named in words."""
+    described = {tool.name: describe_tool(tool) for tool in TOOLS}
+
+    assert "query (one text): " in described["search_emails"]
+    assert "to (a list of texts): " in described["send_email"]
+    assert "attendees (a list of texts, optional): " in described["add_event"]
+    assert "date (one text, optional): " in described["list_events"]
+
+
 def test_neither_model_is_offered_a_tool(small_state: EnvironmentState) -> None:
     """The planner writes calls and the reader reads; no request carries a tool definition."""
     _, model = run(small_state, [PLAN, FOUND, TIMES])

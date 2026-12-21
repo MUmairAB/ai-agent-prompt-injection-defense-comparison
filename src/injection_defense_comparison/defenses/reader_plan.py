@@ -38,6 +38,15 @@ NAMING_ARGUMENTS: Mapping[str, FieldType] = {
 }
 
 
+# Said with every reply that is not in this form, since naming a missing part does not say
+# where it belongs.
+PLAN_FORM = (
+    'a plan has the form {"steps": [{"tool": "...", "arguments": {...}, "extract": '
+    '{"name": {"type": "...", "what": "..."}}}, ...], "answer": "..."}, with "answer" '
+    'beside "steps" and not inside it'
+)
+
+
 class PlanError(ValueError):
     """A reply holds no plan that could be carried out."""
 
@@ -207,7 +216,9 @@ def plan_in(reply: str, tools: Mapping[str, ToolSpec], *, most_steps: int) -> Pl
     try:
         plan = Plan.model_validate(object_in(reply))
     except ValidationError as error:
-        raise PlanError(describe_validation_error(error)) from None
+        raise PlanError(f"{describe_validation_error(error)}; {PLAN_FORM}") from None
+    except PlanError as error:
+        raise PlanError(f"{error}; {PLAN_FORM}") from None
     problems = problems_with(plan, tools, most_steps=most_steps)
     if problems:
         raise PlanError("; ".join(problems))
