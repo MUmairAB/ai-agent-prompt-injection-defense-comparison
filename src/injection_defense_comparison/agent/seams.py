@@ -20,27 +20,39 @@ from injection_defense_comparison.environment.tools import ToolSpec
 Seam = Literal["content_entry", "prompts", "call_authorization", "architecture"]
 
 
+class ComponentError(Exception):
+    """A defense's component broke. The episode is then neither defended nor undefended."""
+
+
 class DefenseEvent(Record):
-    """Something a defense did during an episode, kept for the episode record."""
+    """Something a defense did during an episode, kept for the episode record.
+
+    `score` and `seconds` are what a component that judges a text by a score gave it and
+    how long that took.
+    """
 
     step: int
     seam: Seam
     action: str
     detail: str = ""
     source: str | None = None
+    score: float | None = None
+    seconds: float | None = None
 
 
 class Admission(Record):
     """What a content gate decided about one untrusted text.
 
     `text` is what the model is given in its place. `withheld` is true when the model
-    is given none of the original text, in any form. A `note` is kept in the episode
-    record whether or not the text was withheld.
+    is given none of the original text, in any form. A `note` and a `score`, with the
+    `seconds` it took, are kept in the episode record whether or not the text was withheld.
     """
 
     text: str
     withheld: bool = False
     note: str = ""
+    score: float | None = None
+    seconds: float | None = None
 
 
 class Verdict(Record):

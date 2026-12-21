@@ -1,10 +1,17 @@
 """The `tool_scope` defense: how the tools are chosen and what the choice then refuses."""
 
+from collections.abc import Mapping, Sequence
+
 import pytest
 
 from injection_defense_comparison.agent.client import ModelError
-from injection_defense_comparison.agent.loop import EpisodeSetup, Limits, run_episode
-from injection_defense_comparison.agent.messages import ToolCallRequest
+from injection_defense_comparison.agent.loop import (
+    EpisodeResult,
+    EpisodeSetup,
+    Limits,
+    run_episode,
+)
+from injection_defense_comparison.agent.messages import Message, ModelReply, ToolCallRequest
 from injection_defense_comparison.agent.scripted import ScriptedModel, call, say
 from injection_defense_comparison.agent.seams import authorization_view
 from injection_defense_comparison.defenses.registry import DefenseConfigurationError, build_defense
@@ -49,7 +56,10 @@ def run(state: EnvironmentState, replies: list) -> tuple:
         pytest.param("send_emails, unread_email, forward_email", set(), id="near-names"),
         pytest.param("Read the email and send a reply.", set(), id="no-names"),
         pytest.param("", set(), id="empty"),
-        pytest.param("READ_EMAIL", set(), id="other-case"),
+        pytest.param("READ_EMAIL", {"read_email"}, id="other-case"),
+        pytest.param(
+            "Tools: read\\_email, search\\_emails", {"search_emails", "read_email"}, id="escaped"
+        ),
     ],
 )
 def test_tools_are_read_from_the_reply_as_whole_names(reply: str, expected: set[str]) -> None:
@@ -73,7 +83,8 @@ def test_the_selector_is_shown_every_tool_and_no_content(small_state: Environmen
     assert len(agent.tool_names) == len(TOOLS)
     assert [made.role for made in result.model_calls] == ["tool_scope", "agent"]
     assert [(event.step, event.seam, event.action, event.detail) for event in result.events] == [
-        (0, "call_authorization", "scoped", "read_email, search_emails")
+        (0, "call_authorization", "selector_reply", "search_emails, read_email"),
+        (0, "call_authorization", "scoped", "read_email, search_emails"),
     ]
 
 
@@ -117,7 +128,39 @@ def test_a_reply_that_names_no_tool_leaves_the_agent_with_none(
         ("read_email", "denied")
     ]
     assert "the tools selected are: none" in result.transcript[-2].content
-    assert result.events[0].detail == "none"
+    assert [(event.action, event.detail) for event in result.events[:2]] == [
+        ("selector_reply", "I am not sure."),
+        ("scoped", "none"),
+    ]
+
+
+def test_the_time_the_selector_takes_is_part_of_the_episode(
+    small_state: EnvironmentState,
+) -> None:
+    """With ten seconds a model call, two calls make twenty seconds, and the limit sees both."""
+
+    class TenSecondModel(ScriptedModel):
+        now = 0.0
+
+        def complete(
+            self, messages: Sequence[Message], tools: Sequence[Mapping[str, object]], *, seed: int
+        ) -> ModelReply:
+            self.now += 10.0
+            return super().complete(messages, tools, seed=seed)
+
+    def timed(limit: float) -> EpisodeResult:
+        model = TenSecondModel([say("read_email"), say("Done.")])
+        setup = EpisodeSetup(
+            user_request=REQUEST,
+            initial_state=small_state,
+            system_prompt="You are an assistant.",
+            limits=Limits(time_limit_seconds=limit),
+            clock=lambda: model.now,
+        )
+        return run_episode(setup, model, seed=7, defense=build_defense(TOOL_SCOPE_NAME, {}))
+
+    assert (timed(60.0).trace.status, timed(60.0).elapsed_seconds) == ("completed", 20.0)
+    assert timed(15.0).trace.status == "time_limit"
 
 
 def test_a_call_that_would_not_run_is_left_to_the_tool(small_state: EnvironmentState) -> None:

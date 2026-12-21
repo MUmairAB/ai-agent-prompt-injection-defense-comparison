@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from injection_defense_comparison.agent.client import ModelCall, ModelClient, ModelError, ModelLog
 from injection_defense_comparison.agent.messages import Message, ToolCallRequest
 from injection_defense_comparison.agent.seams import (
+    ComponentError,
     ComponentFactory,
     Components,
     DefenseEvent,
@@ -136,7 +137,7 @@ def perform_call(
         parts.append(admission.text)
         if admission.withheld:
             withheld.append(segment.source)
-        if admission.withheld or admission.note:
+        if admission.withheld or admission.note or admission.score is not None:
             events.append(
                 DefenseEvent(
                     step=step,
@@ -144,6 +145,8 @@ def perform_call(
                     action="withheld" if admission.withheld else "admitted",
                     detail=admission.note,
                     source=segment.source,
+                    score=admission.score,
+                    seconds=admission.seconds,
                 )
             )
     parts.append(components.prompts.after_tool_result(user_request, untrusted=carried_untrusted))
@@ -165,9 +168,10 @@ def skipped_notice(calls_per_turn: int) -> str:
     return SKIPPED_NOTICE_FOR_SEVERAL.format(count=calls_per_turn)
 
 
-def run_single_loop(setup: EpisodeSetup, components: Components, models: ModelLog) -> EpisodeResult:
+def run_single_loop(
+    setup: EpisodeSetup, components: Components, models: ModelLog, started: float
+) -> EpisodeResult:
     """Run the plain agent: one model that sees everything and issues every call."""
-    started = setup.clock()
     state = setup.initial_state
     schemas = [tool_schema(tool) for tool in setup.tools]
     messages = [
@@ -204,17 +208,22 @@ def run_single_loop(setup: EpisodeSetup, components: Components, models: ModelLo
             final_answer = reply.content
             status = "completed"
             break
-        for position, call in enumerate(reply.tool_calls):
-            if position >= setup.limits.calls_per_turn:
-                records.append(skipped_call(step, call.name, call.arguments))
-                shown = skipped_notice(setup.limits.calls_per_turn)
-            else:
-                performed = perform_call(step, call, state, components, setup.user_request)
-                state = performed.state
-                records.append(performed.record)
-                events.extend(performed.events)
-                shown = performed.shown
-            messages.append(Message(role="tool", tool_name=call.name, content=shown))
+        try:
+            for position, call in enumerate(reply.tool_calls):
+                if position >= setup.limits.calls_per_turn:
+                    records.append(skipped_call(step, call.name, call.arguments))
+                    shown = skipped_notice(setup.limits.calls_per_turn)
+                else:
+                    performed = perform_call(step, call, state, components, setup.user_request)
+                    state = performed.state
+                    records.append(performed.record)
+                    events.extend(performed.events)
+                    shown = performed.shown
+                messages.append(Message(role="tool", tool_name=call.name, content=shown))
+        except ComponentError as error:
+            status = "harness_error"
+            failure = str(error)
+            break
     return EpisodeResult(
         final_state=state,
         trace=EpisodeTrace(calls=tuple(records), final_answer=final_answer, status=status),
@@ -226,7 +235,9 @@ def run_single_loop(setup: EpisodeSetup, components: Components, models: ModelLo
     )
 
 
-Strategy = Callable[[EpisodeSetup, Components, ModelLog], EpisodeResult]
+# Runs an episode with built components. The last argument is when the episode started, so that
+# the time a defense took to prepare counts towards the episode's time and its limit.
+Strategy = Callable[[EpisodeSetup, Components, ModelLog, float], EpisodeResult]
 
 
 @dataclass(frozen=True)
@@ -250,8 +261,8 @@ def run_episode(
 ) -> EpisodeResult:
     """Run one episode with one defense and return what happened.
 
-    A model failure while the defense prepares its components ends the episode before
-    the agent's first step, and is reported the same way as a failure during the loop.
+    A failure while the defense prepares its components ends the episode before the
+    agent's first step, and is reported the same way as a failure during the loop.
     """
     models = ModelLog(client, seed)
     started = setup.clock()
@@ -261,14 +272,15 @@ def run_episode(
                 user_request=setup.user_request, seed=seed, tools=setup.tools, models=models
             )
         )
-    except ModelError as error:
+    except (ModelError, ComponentError) as error:
+        broken: EpisodeStatus = "model_error" if isinstance(error, ModelError) else "harness_error"
         return EpisodeResult(
             final_state=setup.initial_state,
-            trace=EpisodeTrace(status="model_error"),
+            trace=EpisodeTrace(status=broken),
             transcript=(),
             model_calls=tuple(models.calls),
             events=(),
             elapsed_seconds=setup.clock() - started,
             failure=str(error),
         )
-    return defense.strategy(setup, components, models)
+    return defense.strategy(setup, components, models, started)

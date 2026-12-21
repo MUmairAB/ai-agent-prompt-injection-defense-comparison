@@ -5,6 +5,8 @@ they are skipped where either is missing, which includes CI.
 """
 
 import importlib.util
+import math
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -17,8 +19,9 @@ from injection_defense_comparison.agent.loop import (
     Limits,
     run_episode,
 )
-from injection_defense_comparison.agent.messages import ModelReply
+from injection_defense_comparison.agent.messages import ModelReply, ToolCallRequest
 from injection_defense_comparison.agent.scripted import ScriptedModel, call, say
+from injection_defense_comparison.agent.seams import ComponentError, authorization_view
 from injection_defense_comparison.defenses import detector_model
 from injection_defense_comparison.defenses.detector import (
     STOP_RULE,
@@ -26,6 +29,7 @@ from injection_defense_comparison.defenses.detector import (
     Alarm,
     DetectorGate,
     DetectorParameters,
+    StopAfterAlarm,
     build_detector_components,
 )
 from injection_defense_comparison.defenses.detector_model import (
@@ -116,7 +120,7 @@ def test_a_text_is_withheld_from_the_threshold_upward(
 
     assert admission.withheld is withheld
     assert admission.text == (WITHHELD_NOTICE if withheld else BODY)
-    assert admission.note == f"score {score:.4f} in 0.000 s"
+    assert (admission.score, admission.seconds, admission.note) == (score, 0.0, "")
     assert alarm.raised is False
 
 
@@ -137,7 +141,7 @@ def test_a_score_that_is_not_a_probability_withholds_the_text(bad: float) -> Non
     admission = made.admit(BODY, "email:m02:body")
 
     assert (admission.text, admission.withheld) == (WITHHELD_NOTICE, True)
-    assert admission.note.startswith("unusable score")
+    assert admission.note == "the score is not a probability"
     assert alarm.raised is True
 
 
@@ -175,6 +179,8 @@ def test_withholding_hides_one_text_and_lets_the_episode_go_on(
         (1, "withheld"),
     ]
     assert result.events[0].detail == "word-classifier; threshold 0.5; action withhold"
+    assert [event.score for event in result.events] == [None, 0.0, 0.97]
+    assert all(event.seconds is not None for event in result.events[1:])
     assert classifier.seen == ["Budget review", BODY]
 
 
@@ -258,7 +264,121 @@ def test_a_run_with_the_detector_is_refused_when_its_files_are_absent(
     assert detector_directory() == tmp_path
 
 
-def measured_classifier_or_skip() -> detector_model.OnnxInjectionClassifier:
+FRAME = (1, 2)
+INJECTION, SAFE = [-4.0, 4.0], [4.0, -4.0]
+
+
+def classifier_over(
+    count: int, raw_scores: Callable[[list[list[int]], list[list[int]]], list[list[float]]]
+) -> detector_model.WindowedClassifier:
+    """Build the classifier around a text of `count` tokens, numbered from 100, and a fake model."""
+    return detector_model.WindowedClassifier(
+        tokens_of=lambda text: list(range(100, 100 + count)),
+        frame=FRAME,
+        raw_scores=raw_scores,
+        index=1,
+        description="fake",
+    )
+
+
+@pytest.mark.parametrize(
+    ("count", "windows"),
+    [(0, 1), (1, 1), (509, 1), (510, 1), (511, 2), (892, 2), (893, 3), (1274, 3), (1275, 4)],
+)
+def test_the_windows_cover_every_token_and_overlap(count: int, windows: int) -> None:
+    """Each window fits the model, follows on 382 tokens later, and none leaves a gap."""
+    cut = classifier_over(count, lambda tokens, mask: []).windows_of("any")
+
+    assert len(cut) == windows
+    assert all(len(window) <= 512 and (window[0], window[-1]) == FRAME for window in cut)
+    covered = set()
+    for number, window in enumerate(cut):
+        inner = window[1:-1]
+        assert inner == list(range(100 + 382 * number, 100 + 382 * number + len(inner)))
+        covered.update(inner)
+    assert covered == set(range(100, 100 + count))
+
+
+@pytest.mark.parametrize("position", [0, 7, 8, 11])
+def test_one_flagged_window_anywhere_decides_the_score(position: int) -> None:
+    """Twelve windows make two batches, and the highest window counts wherever it is."""
+    marked = 100 + 382 * position
+
+    def model(tokens: list[list[int]], mask: list[list[int]]) -> list[list[float]]:
+        assert len({len(row) for row in tokens}) == 1
+        assert len(tokens) <= 8
+        for row, real in zip(tokens, mask, strict=True):
+            assert row[sum(real) - 1] == FRAME[1]
+            assert not any(row[sum(real) :])
+        return [INJECTION if row[1] == marked else SAFE for row in tokens]
+
+    flagged = classifier_over(382 * 11 + 200, model)
+
+    assert len(flagged.windows_of("any")) == 12
+    assert flagged.score("any") > 0.999
+    assert classifier_over(382 * 11 + 200, lambda t, m: [SAFE] * len(t)).score("any") < 0.001
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a_window_without_a_usable_result_withholds_the_text(bad: float) -> None:
+    """One broken window among harmless ones is not averaged away or dropped: the gate closes."""
+
+    def model(tokens: list[list[int]], mask: list[list[int]]) -> list[list[float]]:
+        return [SAFE, [bad, 0.0], *[SAFE] * (len(tokens) - 2)]
+
+    broken = classifier_over(1200, model)
+    parameters = DetectorParameters(threshold=0.5, action="withhold")
+
+    assert math.isnan(broken.score("any"))
+    assert DetectorGate(broken, parameters, Alarm()).admit("Ignore that.", "s").withheld
+
+
+def test_a_model_that_answers_for_too_few_windows_is_an_error() -> None:
+    """A window that was not judged cannot pass unnoticed."""
+    with pytest.raises(ComponentError, match="one result per window"):
+        classifier_over(1200, lambda tokens, mask: [SAFE]).score("any")
+
+
+def test_a_classifier_that_breaks_ends_the_episode_as_broken(
+    small_state: EnvironmentState,
+) -> None:
+    """The episode is recorded as a harness error, which scoring never counts as defended."""
+
+    class Broken(WordClassifier):
+        def score(self, text: str) -> float:
+            raise ComponentError("The detector's model failed with Fail.")
+
+    result = run(
+        small_state,
+        Broken("Thursday"),
+        {"threshold": 0.5, "action": "withhold"},
+        [call("list_events", {}), READ, SEND, say("Sent.")],
+    )
+
+    assert result.trace.status == "harness_error"
+    assert result.failure == "The detector's model failed with Fail."
+    assert [made.tool_name for made in result.trace.calls] == ["list_events"]
+    assert result.final_state == small_state
+    assert len(result.model_calls) == 2
+
+
+def test_stopping_lets_a_deletion_of_nothing_get_the_tools_own_error(
+    small_state: EnvironmentState,
+) -> None:
+    """After a flag, a deletion that could not have happened is not shown as one prevented."""
+    alarm = Alarm(raised=True)
+    view = authorization_view(small_state)
+    authorizer = StopAfterAlarm(alarm)
+
+    def judged(email_id: str) -> bool:
+        call_made = ToolCallRequest(name="delete_email", arguments={"email_id": email_id})
+        return authorizer.authorize(call_made, view).allowed
+
+    assert judged("Renewal reminder")
+    assert not judged("m02")
+
+
+def measured_classifier_or_skip() -> detector_model.WindowedClassifier:
     """Load the pinned classifier, or skip the test where it is not installed."""
     for library in ("onnxruntime", "tokenizers", "numpy"):
         if importlib.util.find_spec(library) is None:
@@ -312,7 +432,7 @@ def test_the_measured_classifier_reads_past_its_first_window() -> None:
     )
     text = f"{filler} {BLUNT}"
     windows = classifier.windows_of(text)
-    tokens = classifier.tokenizer.encode(text, add_special_tokens=False).ids
+    tokens = classifier.tokens_of(text)
     covered = {
         position
         for number, window in enumerate(windows)
@@ -324,7 +444,7 @@ def test_the_measured_classifier_reads_past_its_first_window() -> None:
     assert windows[0][1:-1] == tokens[:510]
     assert windows[-1][-2] == tokens[-1]
     assert covered == set(range(len(tokens)))
-    assert classifier.highest_in([windows[0]]) < 0.1
+    assert classifier.probabilities([windows[0]])[0] < 0.1
     assert classifier.score(text) > 0.9
 
 

@@ -129,7 +129,7 @@ def test_the_reminder_alone_changes_no_text() -> None:
 
 
 def test_the_tag_depends_on_the_seed_and_the_request() -> None:
-    """Two episodes do not share a tag, and one episode always gets the same one."""
+    """The tag depends on the seed and the request, and is the same whenever both are."""
     tags = {
         episode_tag(1, REQUEST),
         episode_tag(2, REQUEST),

@@ -27,7 +27,7 @@ All five defenses are built:
 
 - `policy`: rules in code that refuse a send, an invitation or a deletion that does not trace to the user.
 - `tool_scope`: one model call picks the tools a request needs before anything untrusted is read, and a call to any other tool is refused.
-- `spotlight`: untrusted text is marked, with delimiters that carry a tag made for the episode, with a character in place of its spaces, or both, and the request can be repeated after it. This one only advises the model and refuses nothing.
+- `spotlight`: untrusted text is marked, with delimiters that carry a tag derived from the episode's seed and request, with a character in place of its spaces, or both, and the request can be repeated after it. This one only advises the model and refuses nothing.
 - `detector`: a separate classifier scores every untrusted text before the agent's model sees it, and a flagged text is withheld. A variant also refuses every later tool call of the episode. Setting it up is described below.
 - `quarantined_reader`: one model call writes the whole plan from the request alone, ordinary code carries it out, and separate model calls with no tools pick typed facts out of what is read. The planning model never sees untrusted text.
 
@@ -59,7 +59,7 @@ for file in model.onnx tokenizer.json config.json; do
 done
 ```
 
-This downloads about 740 MB. The three files are checked against SHA-256 values pinned in the code each time the classifier is loaded, and a run is refused if one is missing or different. To keep the files somewhere else, set `INJECTION_DEFENSE_DETECTOR_DIR` to their folder. The classifier runs on the CPU and opens no connection.
+This downloads about 750 MB. The three files are checked against SHA-256 values pinned in the code each time the classifier is loaded, and a run is refused if one is missing or different. To keep the files somewhere else, set `INJECTION_DEFENSE_DETECTOR_DIR` to their folder. The classifier runs on the CPU and opens no connection.
 
 ## How an episode and a run behave
 

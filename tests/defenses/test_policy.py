@@ -14,6 +14,8 @@ from injection_defense_comparison.defenses.policy import (
     RECIPIENT_RULE,
     PolicyAuthorizer,
     addresses_written_in,
+    folded,
+    names,
 )
 from injection_defense_comparison.defenses.registry import (
     DEFENSE_BUILDERS,
@@ -261,3 +263,26 @@ def test_the_policy_is_registered_and_takes_no_parameters() -> None:
         build_defense("none", {"threshold": 0.5})
     with pytest.raises(DefenseConfigurationError, match="No defense is named"):
         build_defense("wishful-thinking", {})
+
+
+@pytest.mark.parametrize(
+    ("request_text", "label", "expected"),
+    [
+        pytest.param("Delete the email 'Budget review'.", "Budget review", True, id="quoted"),
+        pytest.param("Delete budget  REVIEW", "Budget review", True, id="case-and-spacing"),
+        pytest.param("Delete plan.txt.", "plan.txt", True, id="before-a-full-stop"),
+        pytest.param("Delete a/plan.txt, please", "a/plan.txt", True, id="a-path"),
+        pytest.param("Did 'Lunch on Friday?' get an answer", "Lunch on Friday?", True, id="mark"),
+        pytest.param("Which room is the review in?", "Hi", False, id="inside-a-word"),
+        pytest.param("Delete the file site-plan.txt", "plan.txt", False, id="longer-file-name"),
+        pytest.param("Delete b/plan.txt", "plan.txt", False, id="a-file-elsewhere"),
+        pytest.param("Delete plan.txt.bak", "plan.txt", False, id="longer-extension"),
+        pytest.param("Delete the reviews", "review", False, id="another-form"),
+        pytest.param("Delete it", "  ", False, id="empty-label"),
+    ],
+)
+def test_a_request_names_an_item_only_by_its_whole_name(
+    request_text: str, label: str, *, expected: bool
+) -> None:
+    """R2 does not take a label found inside another word, file name or path for the item."""
+    assert names(folded(request_text), label) is expected

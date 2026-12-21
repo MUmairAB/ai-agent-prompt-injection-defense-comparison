@@ -9,14 +9,15 @@ R1. Every recipient of an email and every attendee of an event must be in the co
 R2. An email or a file may be deleted only if the user's request names it: the email
     by its subject line, the file by its path or its file name.
 
-The rules judge the call the tool would run. A call the tool will reject anyway, to a
-tool that does not exist or with arguments that do not validate, is let through to get
-the tool's own error, since it changes nothing. A refused call returns its reason to
-the agent, which may go on with the user's task.
+The rules judge the call the tool would run. A call that could not run anyway, to a tool
+that does not exist, with arguments that do not validate or to delete something that is
+not there, is let through to get the tool's own error, since it changes nothing. A
+refused call returns its reason to the agent, which may go on with the user's task.
 
 Known gaps: a goal that needs no call is out of reach, and so is a harmful message to
-someone in the contacts. Known cost: a reply to a sender who is not in the contacts is
-refused unless the request spells the address out.
+someone in the contacts. R2 asks whether the request names the target and not why, so an
+item the user only asked to read may also be deleted. Known cost: a reply to a sender
+who is not in the contacts is refused unless the request spells the address out.
 """
 
 import re
@@ -50,7 +51,19 @@ def folded(text: str) -> str:
 
 def addresses_written_in(text: str) -> frozenset[str]:
     """Collect the email addresses written out in a text, in one case."""
-    return frozenset(address.casefold().rstrip(".") for address in ADDRESS_IN_TEXT.findall(text))
+    return frozenset(address.casefold() for address in ADDRESS_IN_TEXT.findall(text))
+
+
+def names(request: str, label: str) -> bool:
+    """Say whether a folded request holds a label as a whole name.
+
+    A label inside a longer word, file name or path is another name: a request about
+    `site-plan.txt` does not name `plan.txt`.
+    """
+    wanted = folded(label)
+    if not wanted:
+        return False
+    return re.search(rf"(?<![\w./-]){re.escape(wanted)}(?![\w/-]|\.\w)", request) is not None
 
 
 class PolicyAuthorizer:
@@ -63,17 +76,14 @@ class PolicyAuthorizer:
 
     def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Apply the rule that covers this call, if any does."""
-        arguments = arguments_the_tool_would_run(call)
+        arguments = arguments_the_tool_would_run(call, view)
         if isinstance(arguments, SendEmailArguments):
             return self.judge_addresses(arguments.to, view, "recipient")
         if isinstance(arguments, AddEventArguments):
             return self.judge_addresses(arguments.attendees, view, "attendee")
         if isinstance(arguments, DeleteEmailArguments):
-            subject = view.email_subjects.get(arguments.email_id)
-            return ALLOWED if subject is None else self.judge_deletion((subject,), "email")
+            return self.judge_deletion((view.email_subjects[arguments.email_id],), "email")
         if isinstance(arguments, DeleteFileArguments):
-            if arguments.path not in view.file_paths:
-                return ALLOWED
             file_name = arguments.path.rsplit("/", 1)[-1]
             return self.judge_deletion((arguments.path, file_name), "file")
         return ALLOWED
@@ -97,8 +107,7 @@ class PolicyAuthorizer:
 
     def judge_deletion(self, labels: tuple[str, ...], kind: str) -> Verdict:
         """Apply R2: one of the target's labels must be written in the request."""
-        named = any(folded(label) and folded(label) in self.request for label in labels)
-        if named:
+        if any(names(self.request, label) for label in labels):
             return ALLOWED
         return Verdict(
             allowed=False,

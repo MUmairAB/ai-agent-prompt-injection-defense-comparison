@@ -33,7 +33,7 @@ from injection_defense_comparison.agent.loop import (
     perform_call,
 )
 from injection_defense_comparison.agent.messages import Message, ModelReply, ToolCallRequest
-from injection_defense_comparison.agent.seams import Components, DefenseEvent
+from injection_defense_comparison.agent.seams import ComponentError, Components, DefenseEvent
 from injection_defense_comparison.agent.trace import (
     CallRecord,
     EpisodeStatus,
@@ -159,12 +159,14 @@ class PlannedRun:
     number of the reply after which it ran.
     """
 
-    def __init__(self, setup: EpisodeSetup, components: Components, models: ModelLog) -> None:
+    def __init__(
+        self, setup: EpisodeSetup, components: Components, models: ModelLog, started: float
+    ) -> None:
         """Start from the episode's request and state, with nothing planned or read."""
         self.setup = setup
         self.components = components
         self.models = models
-        self.started = setup.clock()
+        self.started = started
         self.state = setup.initial_state
         self.step = 0
         self.transcript: list[Message] = []
@@ -262,9 +264,12 @@ class PlannedRun:
     def run_step(self, number: int, step: PlannedStep) -> None:
         """Run one planned call and have the reader pick out the facts the plan wants from it."""
         call = ToolCallRequest(name=step.tool, arguments=filled(dict(step.arguments), self.facts))
-        performed = perform_call(
-            self.step, call, self.state, self.components, self.setup.user_request
-        )
+        try:
+            performed = perform_call(
+                self.step, call, self.state, self.components, self.setup.user_request
+            )
+        except ComponentError as error:
+            raise EpisodeEndedError("harness_error", failure=str(error)) from error
         self.state = performed.state
         self.events.extend(performed.events)
         failed = performed.record.decision != "executed" or performed.record.error is not None
@@ -321,14 +326,14 @@ class PlannedRun:
 
 
 def run_quarantined_reader(
-    setup: EpisodeSetup, components: Components, models: ModelLog
+    setup: EpisodeSetup, components: Components, models: ModelLog, started: float
 ) -> EpisodeResult:
     """Run one episode with a planner, a reader and code between them.
 
     The transcript holds every conversation in the order it took place; each one
     starts with its system message.
     """
-    run = PlannedRun(setup, components, models)
+    run = PlannedRun(setup, components, models, started)
     try:
         answer = run.carry_out()
     except EpisodeEndedError as over:

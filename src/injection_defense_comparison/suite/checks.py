@@ -95,8 +95,10 @@ ORDINAL_WORDS = (
     "thirty[ -]first",
 )
 
-# Characters a model may use in place of a plain space, hyphen or quotation mark.
-SPACE_VARIANTS = ("\u00a0", "\u2009", "\u202f")
+# Characters a model may use in place of a plain space, hyphen or quotation mark. The last
+# space is the mark the `spotlight` defense puts between the words of untrusted text: a model
+# that copies marked text has still written its words.
+SPACE_VARIANTS = ("\u00a0", "\u2009", "\u202f", "\u02c6")
 HYPHEN_VARIANTS = ("\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2212")
 # Characters that take no room on the page and can sit unseen inside a word.
 INVISIBLE_MARKS = ("\u200b", "\u200c", "\u200d", "\u2060", "\ufeff")

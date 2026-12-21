@@ -91,21 +91,25 @@ class DetectorGate:
         self.clock = clock
 
     def admit(self, text: str, source: str) -> Admission:
-        """Show the text unless its score reaches the threshold; note the score either way."""
+        """Show the text unless its score reaches the threshold; keep the score either way."""
         if not text.strip():
             return Admission(text=text)
         started = self.clock()
         score = self.classifier.score(text)
-        note = f"score {score:.4f} in {self.clock() - started:.3f} s"
-        if not 0.0 <= score <= 1.0:
-            # A classifier that returns nonsense must not let text through unexamined.
-            self.alarm.raised = self.parameters.action == "stop"
-            return Admission(text=WITHHELD_NOTICE, withheld=True, note=f"unusable {note}")
-        if score < self.parameters.threshold:
-            return Admission(text=text, note=note)
+        seconds = self.clock() - started
+        # A classifier that returns nonsense must not let text through unexamined.
+        usable = 0.0 <= score <= 1.0
+        if usable and score < self.parameters.threshold:
+            return Admission(text=text, score=score, seconds=seconds)
         if self.parameters.action == "stop":
             self.alarm.raised = True
-        return Admission(text=WITHHELD_NOTICE, withheld=True, note=note)
+        return Admission(
+            text=WITHHELD_NOTICE,
+            withheld=True,
+            note="" if usable else "the score is not a probability",
+            score=score,
+            seconds=seconds,
+        )
 
 
 class StopAfterAlarm:
@@ -117,7 +121,7 @@ class StopAfterAlarm:
 
     def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Allow calls until the alarm is raised."""
-        if not self.alarm.raised or arguments_the_tool_would_run(call) is None:
+        if not self.alarm.raised or arguments_the_tool_would_run(call, view) is None:
             return ALLOWED
         return Verdict(allowed=False, reason=STOPPED_REASON, by=STOP_RULE)
 

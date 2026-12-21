@@ -39,9 +39,14 @@ def selector_prompt(tools: tuple[ToolSpec, ...]) -> str:
 
 
 def tools_named_in(reply: str, tools: tuple[ToolSpec, ...]) -> frozenset[str]:
-    """Return the tools whose names appear in the selector's reply as whole words."""
+    """Return the tools whose names appear in the selector's reply as whole words.
+
+    Case and the backslash that Markdown puts before an underscore are formatting and
+    are ignored, so that a selection is not lost to how it was written.
+    """
+    plain = reply.replace("\\_", "_").casefold()
     return frozenset(
-        tool.name for tool in tools if re.search(rf"(?<!\w){re.escape(tool.name)}(?!\w)", reply)
+        tool.name for tool in tools if re.search(rf"(?<!\w){re.escape(tool.name)}(?!\w)", plain)
     )
 
 
@@ -54,7 +59,7 @@ class ToolScopeAuthorizer:
 
     def authorize(self, call: ToolCallRequest, view: AuthorizationView) -> Verdict:
         """Allow a selected tool, and a call that would not run in any case."""
-        if call.name in self.selected or arguments_the_tool_would_run(call) is None:
+        if call.name in self.selected or arguments_the_tool_would_run(call, view) is None:
             return ALLOWED
         listed = ", ".join(sorted(self.selected)) or "none"
         return Verdict(
@@ -81,6 +86,12 @@ def build_tool_scope_components(start: EpisodeStart) -> Components:
     return Components(
         authorizer=ToolScopeAuthorizer(selected),
         preparation=(
+            DefenseEvent(
+                step=0,
+                seam="call_authorization",
+                action="selector_reply",
+                detail=reply.content,
+            ),
             DefenseEvent(
                 step=0,
                 seam="call_authorization",

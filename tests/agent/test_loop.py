@@ -468,9 +468,11 @@ def test_architecture_seam_replaces_the_loop(small_state: EnvironmentState) -> N
     """A defense may bring its own strategy, which then runs instead of the plain loop."""
     used: list[str] = []
 
-    def strategy(setup: EpisodeSetup, components: Components, models: ModelLog) -> EpisodeResult:
+    def strategy(
+        setup: EpisodeSetup, components: Components, models: ModelLog, started: float
+    ) -> EpisodeResult:
         used.append(setup.user_request)
-        return run_single_loop(replace(setup, user_request="changed"), components, models)
+        return run_single_loop(replace(setup, user_request="changed"), components, models, started)
 
     model = ScriptedModel([say("Done.")])
 
