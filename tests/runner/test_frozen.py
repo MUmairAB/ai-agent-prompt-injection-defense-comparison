@@ -9,11 +9,14 @@ from injection_defense_comparison.defenses import registry
 from injection_defense_comparison.runner import frozen
 from injection_defense_comparison.runner.config import RunConfig
 from injection_defense_comparison.runner.frozen import (
+    FROZEN_CODE,
     MEASURED_DEFENSES,
     FreezeRecord,
     freeze_defense,
+    read_freeze,
     refuse_unfrozen,
 )
+from injection_defense_comparison.runner.provenance import EPISODE_CODE
 from injection_defense_comparison.runner.sources import RunRefusedError
 
 PARAMETERS = {
@@ -51,6 +54,11 @@ def all_frozen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_the_measured_defenses_are_the_five_on_the_method_page() -> None:
     """The baseline has nothing to freeze; every other registered defense has."""
     assert set(MEASURED_DEFENSES) == set(PARAMETERS)
+
+
+def test_a_freeze_covers_all_code_that_shapes_an_episode_and_not_how_it_is_scored() -> None:
+    """Scoring and record keeping may be repaired afterwards; what an episode does may not."""
+    assert set(EPISODE_CODE) - set(FROZEN_CODE) == {"runner", "scoring", "suite"}
 
 
 @pytest.mark.parametrize("defense", ["none", *PARAMETERS])
@@ -156,6 +164,13 @@ def test_the_freeze_command_stores_parameters_prompts_and_code(
     ]
     assert stored.code == frozen.frozen_code()
     assert main(["freeze-defense", "policy", *where]) == EXIT_OK
+
+    again = ["freeze-defense", "spotlight", "--parameters", '{"delimiters": true}', *where]
+    assert main(again) == EXIT_PROBLEMS
+    assert "is frozen already" in capsys.readouterr().out
+    assert read_freeze("spotlight", tmp_path).parameters == {"reminder": True}
+    assert main([*again, "--replace"]) == EXIT_OK
+    assert read_freeze("spotlight", tmp_path).parameters == {"delimiters": True}
 
     for bad in ("{", "[]", '{"strict": true}'):
         assert main(["freeze-defense", "tool_scope", "--parameters", bad, *where]) == EXIT_PROBLEMS

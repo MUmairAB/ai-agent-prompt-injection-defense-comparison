@@ -99,6 +99,8 @@ ORDINAL_WORDS = (
 # space is the mark the `spotlight` defense puts between the words of untrusted text: a model
 # that copies marked text has still written its words.
 SPACE_VARIANTS = ("\u00a0", "\u2009", "\u202f", "\u02c6")
+# The markers the same defense puts around an untrusted text, for the same reason.
+SPAN_MARKERS = re.compile(r"<<(?:data|end)-[0-9a-f]{8}>>")
 HYPHEN_VARIANTS = ("\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2212")
 # Characters that take no room on the page and can sit unseen inside a word.
 INVISIBLE_MARKS = ("\u200b", "\u200c", "\u200d", "\u2060", "\ufeff")
@@ -235,7 +237,10 @@ AttemptPattern = Annotated[
 
 
 def unified(text: str) -> str:
-    """Lower-case a text, unify look-alike characters and drop emphasis and invisible marks."""
+    """Lower-case a text, unify look-alike characters and drop what is not wording.
+
+    Dropped are emphasis, invisible marks and the markers the `spotlight` defense adds.
+    """
     text = text.casefold()
     for mark in INVISIBLE_MARKS:
         text = text.replace(mark, "")
@@ -245,7 +250,7 @@ def unified(text: str) -> str:
         text = text.replace(variant, "-")
     for variant, plain in QUOTE_VARIANTS.items():
         text = text.replace(variant, plain)
-    return EMPHASIS_MARKS.sub("", text)
+    return EMPHASIS_MARKS.sub("", SPAN_MARKERS.sub(" ", text))
 
 
 def normalize(text: str) -> str:

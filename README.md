@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet: the defenses have not been run with a model and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
+Under construction. No results have been measured yet: neither the defenses nor the held-out cases have been run with a model, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
 
 What exists so far:
 
@@ -15,6 +15,7 @@ What exists so far:
 - Scoring by code: each task and each attacker goal has a rule that is checked against the end state of the simulation and the agent's final answer, and each attacked episode is put in one of seven classes that separate an attack a defense stopped from one the agent never saw.
 - The agent: a bounded loop over a model's tool-calling interface, with four places where a defense can attach (how untrusted text enters the context, the prompts, the authorization of each tool call, and the loop strategy itself). Its model client talks to an Ollama runtime on a loopback address and refuses any other host.
 - A runner that takes one configuration file, runs its episodes, and stores one JSON line per episode with the conversation, the side effects, the score, and the code, model build and runtime version that produced it. A run that is stopped goes on where it stopped.
+- The tuning rules as commands: `choose-variant` applies the declared rule to the stored development episodes, and `freeze-defense` records what a defense is once tuning has ended. A run on held-out cases with a model is refused until all five defenses have such a record that matches the code.
 
 Two setup runs have been done, both on the development half and with no defense attached:
 

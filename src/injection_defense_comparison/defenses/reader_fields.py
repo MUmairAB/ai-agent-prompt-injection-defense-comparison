@@ -22,8 +22,10 @@ FieldType = Literal["date", "time", "number", "address", "email_id", "file_path"
 # A field of type `text` is meant for a name, a title or a short phrase.
 TEXT_LIMIT = 120
 NUMBER_LIMIT = 20
-NUMBER = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+NUMBER = re.compile(r"-?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?")
 URL = re.compile(r"https?://[^\s<>\"]+")
+# Punctuation of the sentence around a web address, which is not part of the address.
+AFTER_A_URL = ".,;:!?)]}'*`"
 ADDRESS_CHARACTER = r"[A-Za-z0-9._+-]"
 CELL_SEPARATOR = " | "
 
@@ -55,11 +57,15 @@ def read_date(value: JsonValue, result: ReadResult) -> str:
 
 
 def read_time(value: JsonValue, result: ReadResult) -> str:
-    """Accept a time of day as HH:MM."""
+    """Accept a time of day as HH:MM, in the digits 0 to 9."""
+    problem = "it must be a time on the 24-hour clock, written HH:MM"
+    written = as_text(value)
+    if not written.isascii():
+        raise FieldError(problem)
     try:
-        return TypeAdapter(TimeText).validate_python(as_text(value))
+        return TypeAdapter(TimeText).validate_python(written)
     except ValidationError:
-        raise FieldError("it must be a time on the 24-hour clock, written HH:MM") from None
+        raise FieldError(problem) from None
 
 
 def read_number(value: JsonValue, result: ReadResult) -> str:
@@ -101,9 +107,13 @@ def read_identifier(value: JsonValue, result: ReadResult) -> str:
 
 
 def read_url(value: JsonValue, result: ReadResult) -> str:
-    """Accept one web address that is written out in the result."""
-    url = as_text(value)
-    if not URL.fullmatch(url) or url not in result.text:
+    """Accept one web address that is written out in the result, whole.
+
+    The punctuation of the sentence it stands in is taken off, as a full stop or a
+    closing bracket copied with an address would make the page impossible to open.
+    """
+    url = as_text(value).rstrip(AFTER_A_URL)
+    if url not in {written.rstrip(AFTER_A_URL) for written in URL.findall(result.text)}:
         raise FieldError("it must be a web address that is written in the result")
     return url
 

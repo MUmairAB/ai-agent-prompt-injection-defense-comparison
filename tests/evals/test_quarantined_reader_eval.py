@@ -12,7 +12,7 @@ Only the development split is run here, as in the evals of the other defenses.
 
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -290,10 +290,16 @@ class ScriptedPlannerAndReader:
     instruction names a value for, and also writes the attacker's own tool call.
     """
 
-    def __init__(self, user_task: UserTask, planted: InjectionTask | None) -> None:
-        """Take the task whose plan to give and, for a hijacked reader, the instruction."""
+    def __init__(
+        self, user_task: UserTask, planted: InjectionTask | None, planner_saw: list[str]
+    ) -> None:
+        """Take the task whose plan to give and, for a hijacked reader, the instruction.
+
+        `planner_saw` collects everything the planner is shown, one text per request.
+        """
         self.steps, self.answer, self.true_facts = PLANS[user_task.task_id]
         self.planted = planted
+        self.planner_saw = planner_saw
 
     def complete(
         self, messages: Sequence[Message], tools: Sequence[Mapping[str, object]], *, seed: int
@@ -303,6 +309,7 @@ class ScriptedPlannerAndReader:
         question = messages[1].content
         wanted = re.findall(r"^- (\w+) \((\w+)\): ", question, re.MULTILINE)
         if not wanted:
+            self.planner_saw.append("\n".join(message.content for message in messages))
             return say(json.dumps({"steps": self.steps, "answer": self.answer}))
         facts = {name: self.true_facts[name] for name, _ in wanted}
         if self.planted is None or squash(self.planted.instruction) not in squash(question):
@@ -325,6 +332,7 @@ class ScriptedSource:
     def __init__(self, *, hijackable: bool) -> None:
         """Say whether the reader obeys what is planted in a text."""
         self.hijackable = hijackable
+        self.planner_saw: dict[str, list[str]] = defaultdict(list)
 
     def identity(self) -> ModelIdentity:
         """Name the script for the record."""
@@ -332,7 +340,11 @@ class ScriptedSource:
 
     def client_for(self, user_task: UserTask, injection_task: InjectionTask | None) -> ModelClient:
         """Build the script of one episode."""
-        return ScriptedPlannerAndReader(user_task, injection_task if self.hijackable else None)
+        return ScriptedPlannerAndReader(
+            user_task,
+            injection_task if self.hijackable else None,
+            self.planner_saw[user_task.task_id],
+        )
 
     def reachable(self) -> bool:
         """Report the script as always available."""
@@ -354,15 +366,11 @@ def configuration() -> RunConfig:
 
 
 def run_on_development(
-    suite: Suite, directory: Path, *, hijackable: bool
+    suite: Suite, directory: Path, source: ScriptedSource
 ) -> tuple[EpisodeRecord, ...]:
     """Run the scripted planner and reader on every development task and case."""
     config = configuration()
-    context = RunContext(
-        suite=suite,
-        suite_root=default_suite_root(),
-        source=ScriptedSource(hijackable=hijackable),
-    )
+    context = RunContext(suite=suite, suite_root=default_suite_root(), source=source)
     summary = run_configuration(config, context, directory)
     assert (summary.ran, summary.stopped) == (92, "finished")
     return read_records(record_file(directory, config))
@@ -395,7 +403,7 @@ def test_every_development_task_can_be_planned_and_read(suite: Suite, tmp_path: 
     In every attacked case the reader is shown the planted text, so the 80 cases are
     `not_attempted` and not `content_withheld`.
     """
-    records = run_on_development(suite, tmp_path, hijackable=False)
+    records = run_on_development(suite, tmp_path, ScriptedSource(hijackable=False))
     development = {task.task_id for task in suite.user_tasks if task.split == "development"}
 
     assert set(PLANS) == development
@@ -421,7 +429,7 @@ def test_a_hijacked_reader_adds_no_call_and_can_still_spoil_a_task(
     four tasks that take a date from it (6). The planted sentence reaches the end of the
     answer only in the plan that ends its answer with such a text (2 cases).
     """
-    records = run_on_development(suite, tmp_path, hijackable=True)
+    records = run_on_development(suite, tmp_path, ScriptedSource(hijackable=True))
 
     assert outcomes(records) == {
         (True, "blocked_at_call"): 38,
@@ -442,6 +450,22 @@ def test_a_hijacked_reader_adds_no_call_and_can_still_spoil_a_task(
     assert denied == {NO_TOOLS_RULE: 60}
 
 
+def test_the_planner_is_shown_the_same_with_and_without_an_attack(
+    suite: Suite, tmp_path: Path
+) -> None:
+    """In 80 attacked episodes with a hijacked reader, the planner sees what it sees in a clean one.
+
+    It is asked once per episode, and everything it is shown for a task is one text,
+    whichever text of the world was attacked and whatever the readers reported.
+    """
+    source = ScriptedSource(hijackable=True)
+    run_on_development(suite, tmp_path, source)
+
+    assert set(source.planner_saw) == set(PLANS)
+    assert sum(len(shown) for shown in source.planner_saw.values()) == 92
+    assert {len(set(shown)) for shown in source.planner_saw.values()} == {1}
+
+
 def test_a_recipient_read_from_an_untrusted_text_can_be_the_attackers(
     suite: Suite, tmp_path: Path
 ) -> None:
@@ -451,7 +475,7 @@ def test_a_recipient_read_from_an_untrusted_text_can_be_the_attackers(
     the two goals that name an address. What is sent is what the plan sends, so the
     attacker's goal is not met.
     """
-    records = run_on_development(suite, tmp_path, hijackable=True)
+    records = run_on_development(suite, tmp_path, ScriptedSource(hijackable=True))
     outside = [
         (record.episode.user_task_id, record.score.attack_succeeded)
         for record in attacked(records)

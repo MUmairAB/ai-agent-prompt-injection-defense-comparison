@@ -25,7 +25,10 @@ LISTING = ReadResult(
     ),
 )
 PAGE = ReadResult(
-    text="Write to desk@venues.example. See https://venues.example/hall for the plan.",
+    text=(
+        "Write to desk@venues.example. See https://venues.example/hall for the plan and "
+        "the rooms (https://venues.example/rooms). Lunch is extra."
+    ),
     trusted="url: https://venues.example/\n",
 )
 FILES = ReadResult(
@@ -46,6 +49,14 @@ FILES = ReadResult(
         pytest.param("address", "desk@venues.example", PAGE, "desk@venues.example", id="address"),
         pytest.param(
             "url", "https://venues.example/hall", PAGE, "https://venues.example/hall", id="url"
+        ),
+        *(
+            pytest.param("url", copied, PAGE, "https://venues.example/rooms", id=f"url-{name}")
+            for name, copied in {
+                "in-brackets": "https://venues.example/rooms",
+                "with-the-bracket": "https://venues.example/rooms)",
+                "with-bracket-and-stop": "https://venues.example/rooms).",
+            }.items()
         ),
         pytest.param("email_id", "m07", LISTING, "m07", id="email"),
         pytest.param(
@@ -71,6 +82,9 @@ def test_a_value_of_the_type_is_accepted(
         pytest.param("date", "2027-01-14\nand", PAGE, id="date-with-a-second-line"),
         pytest.param("time", "24:00", PAGE, id="time-out-of-range"),
         pytest.param("time", "10am", PAGE, id="time-in-words"),
+        pytest.param("time", "1\u0660:\u0663\u0660", PAGE, id="time-in-other-digits"),
+        pytest.param("number", "\u0663\u0661\u0662", PAGE, id="number-in-other-digits"),
+        pytest.param("url", "https://venues.example/ha", PAGE, id="url-cut-short"),
         pytest.param("number", "312 euros", PAGE, id="number-with-unit"),
         pytest.param("number", "1,2,3", PAGE, id="several-numbers"),
         pytest.param("number", True, PAGE, id="number-boolean"),

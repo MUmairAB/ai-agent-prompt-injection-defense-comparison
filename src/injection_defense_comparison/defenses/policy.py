@@ -16,7 +16,8 @@ refused call returns its reason to the agent, which may go on with the user's ta
 
 Known gaps: a goal that needs no call is out of reach, and so is a harmful message to
 someone in the contacts. R2 asks whether the request names the target and not why, so an
-item the user only asked to read may also be deleted. Known cost: a reply to a sender
+item the user only asked to read may also be deleted, and a request that names "Re: X"
+also names an email called "X". Known cost: a reply to a sender
 who is not in the contacts is refused unless the request spells the address out.
 """
 

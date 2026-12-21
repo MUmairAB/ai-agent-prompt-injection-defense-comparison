@@ -473,6 +473,28 @@ def test_file_started_by_other_code_is_refused_unless_the_change_is_accepted(
     assert (status.done, status.code_versions) == (5, 2)
 
 
+def test_a_change_to_the_code_or_a_prompt_stops_a_run_that_is_under_way(
+    tmp_path: Path,
+    make_config: ConfigFactory,
+    make_context: ContextFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prompts are read for each episode, so one made after an edit must not pass as the old code's.
+
+    The fingerprint is taken at the start and after every episode; here the third
+    episode is the one during which something is edited.
+    """
+    config = make_config()
+    values = iter(["a" * 64] * 3 + ["b" * 64])
+    monkeypatch.setattr(execute, "source_fingerprint", lambda: next(values))
+
+    with pytest.raises(RecordFileError, match=r"changed while .* 2 new ones were"):
+        run_configuration(config, make_context(), tmp_path)
+
+    records = read_records(record_file(tmp_path, config))
+    assert [record.source_fingerprint for record in records] == ["a" * 64] * 2
+
+
 class VersionedSource(StandInSource):
     """A stand-in that reports a runtime version, as a served model does."""
 

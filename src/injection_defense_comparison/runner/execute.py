@@ -317,6 +317,13 @@ def run_missing_episodes(
             stopped = "limit_reached"
             break
         record = runner.run(planned)
+        if source_fingerprint() != runner.fingerprint:
+            # Prompts are read from disk for every episode, so this one may have used either.
+            raise RecordFileError(
+                f"The program's code or prompts changed while {path.name} was being written. "
+                f"The episode in flight was not stored; {ran} new ones were. Undo the change to "
+                "go on in this file, and run from a checkout that nobody edits."
+            )
         failed = record.trace.status in FAILED_STATUSES
         if failed and not context.source.reachable():
             stopped = "runtime_unreachable"

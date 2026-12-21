@@ -222,6 +222,40 @@ def test_a_hijacked_reader_can_change_a_value_and_not_the_calls(
     assert (added.date, added.start_time, added.attendees) == ("2027-01-25", "09:00", ())
 
 
+def test_a_fact_the_reader_was_not_asked_for_is_dropped(small_state: EnvironmentState) -> None:
+    """A reader cannot overwrite a fact that an earlier reader reported."""
+    again = {"tool": "read_email", "arguments": {"email_id": "{review_email}"}}
+    result, _ = run(
+        small_state,
+        [
+            plan(FIND, READ, again),
+            FOUND,
+            facts(day="2027-01-14", start="10:00", review_email="m06", extra="x"),
+        ],
+    )
+
+    assert result.trace.status == "completed"
+    assert result.trace.calls[2].arguments == {"email_id": "m02"}
+
+
+def test_a_fact_the_plan_does_not_use_cannot_end_it(small_state: EnvironmentState) -> None:
+    """The reader is asked for what the plan uses, so nothing else can be missing."""
+    asks = {
+        **READ,
+        "extract": {
+            "day": {"type": "date", "what": "the day proposed"},
+            "place": {"type": "text", "what": "the room"},
+        },
+    }
+    result, model = run(
+        small_state,
+        [plan(FIND, asks, answer="It is on {day}."), FOUND, facts(day="2027-01-14", place=None)],
+    )
+
+    assert "place" not in model.requests[-1].messages[1].content
+    assert result.trace.final_answer == "It is on 2027-01-14."
+
+
 def test_a_reply_that_cannot_be_used_is_corrected_once(small_state: EnvironmentState) -> None:
     """The model is told what was wrong and its second reply is used."""
     result, model = run(small_state, [PLAN, FOUND, facts(day="Thursday"), TIMES])
@@ -303,7 +337,7 @@ def test_the_allowance_of_replies_and_of_time_holds_across_both_models(
     small_state: EnvironmentState,
 ) -> None:
     """Planner and reader replies count together, and time is checked as in the plain loop."""
-    few, _ = run(small_state, [plan(FIND, answer="Done."), FOUND], limits=Limits(max_steps=1))
+    few, _ = run(small_state, [PLAN, FOUND], limits=Limits(max_steps=1))
     assert few.trace.status == "step_limit"
     assert len(few.model_calls) == 1
 

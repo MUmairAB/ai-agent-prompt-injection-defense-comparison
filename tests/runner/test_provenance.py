@@ -98,6 +98,8 @@ def test_fingerprint_follows_every_part_that_shapes_an_episode(tmp_path: Path, p
 def test_fingerprint_ignores_the_front_end_and_the_packaged_suite(tmp_path: Path) -> None:
     """Editing the command-line module or the bundled suite copy changes no episode's code.
 
+    Neither does a hidden file that some other program leaves in a folder.
+
     The suite has its own hash among a run's conditions.
     """
     package = package_copy(tmp_path)
@@ -106,6 +108,7 @@ def test_fingerprint_ignores_the_front_end_and_the_packaged_suite(tmp_path: Path
     (package / "cli.py").write_bytes(b"HELP = 'run it'\n")
     (package / PACKAGED_DIRECTORY / "tasks.json").write_bytes(b"[1]\n")
     (package / "notes.txt").write_bytes(b"A file beside the parts.\n")
+    (package / "agent" / ".DS_Store").write_bytes(b"left by a file browser")
 
     assert source_fingerprint(package) == before
 

@@ -6,6 +6,7 @@ import pytest
 from pydantic import JsonValue
 
 from injection_defense_comparison.defenses.reader_plan import (
+    NAMING_ARGUMENTS,
     Plan,
     PlanError,
     filled,
@@ -49,6 +50,7 @@ def read(text: str, most_steps: int = 12) -> Plan:
         pytest.param("{}", id="alone"),
         pytest.param("```json\n{}\n```", id="fenced"),
         pytest.param("Here is the plan:\n{}\nI hope it helps.", id="in-prose"),
+        pytest.param("I will put the day in as {day}.\n{}", id="after-a-name-in-braces"),
     ],
 )
 def test_a_plan_is_read_whatever_is_written_around_it(around: str) -> None:
@@ -103,6 +105,14 @@ def test_a_plan_is_read_whatever_is_written_around_it(around: str) -> None:
             "only search_emails returns",
             id="identifier-from-another-tool",
         ),
+        pytest.param(
+            reply(
+                {**FIND, "extract": {"found": {"type": "text", "what": "its identifier"}}},
+                {"tool": "delete_email", "arguments": {"email_id": "{found}"}},
+            ),
+            "email_id takes a fact of type email_id, and {found} is a text",
+            id="identifier-from-a-text",
+        ),
         pytest.param("{" + '"a":' * 5 + "1" * 5000 + "}", "JSON", id="malformed-number"),
     ],
 )
@@ -110,6 +120,80 @@ def test_a_plan_that_could_not_work_is_refused_whole(text: str, problem: str) ->
     """The refusal comes before any call and says what to correct."""
     with pytest.raises(PlanError, match=problem):
         read(text)
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["{steps.0.day}", "{the-day}", "{ day }", "{{day}}", "${day.value}", "{day", "day}"],
+)
+def test_a_reference_in_another_form_is_refused_before_anything_runs(written: str) -> None:
+    """Such a text would be sent or searched for as it stands, so it is corrected first."""
+    message: dict[str, JsonValue] = {
+        "tool": "search_files",
+        "arguments": {"query": f"plan {written}"},
+    }
+    with pytest.raises(PlanError, match="step 3 has a brace"):
+        read(reply(FIND, READ, message))
+
+    asked: dict[str, JsonValue] = {
+        **LIST,
+        "extract": {"title": {"type": "text", "what": f"the event on {written}"}},
+    }
+    with pytest.raises(PlanError, match="step 3 has a brace"):
+        read(reply(FIND, READ, asked))
+
+    with pytest.raises(PlanError, match="the answer has a brace"):
+        read(reply(FIND, READ, answer=f"It is on {written}."))
+
+
+def test_every_argument_that_names_one_item_takes_its_own_type_only() -> None:
+    """The list covers each argument of a tool that says which email, file or page is meant."""
+    of_tools = {
+        name
+        for tool in TOOLS_BY_NAME.values()
+        for name in tool.arguments_model.model_fields
+        if name.endswith("_id") or name in {"path", "url"}
+    }
+
+    assert set(NAMING_ARGUMENTS) == of_tools
+
+
+def test_a_part_written_as_null_and_a_line_break_in_a_text_are_accepted() -> None:
+    """Neither leaves any doubt about what is meant, so neither costs the one correction."""
+    plan = read(
+        '{"steps": [{"tool": "list_events", "arguments": null, "extract": null}],'
+        ' "answer": "First line.\nSecond line."}'
+    )
+
+    assert plan.steps[0].arguments == {}
+    assert plan.steps[0].extract == {}
+    assert plan.answer == "First line.\nSecond line."
+
+
+def test_a_fact_that_nothing_uses_is_not_asked_for() -> None:
+    """Only a fact that reaches a later call, a later question or the answer is kept."""
+    asks: dict[str, JsonValue] = {
+        **READ,
+        "extract": {
+            "day": {"type": "date", "what": "the day"},
+            "room": {"type": "text", "what": "the room"},
+            "topic": {"type": "text", "what": "the topic"},
+        },
+    }
+    unused_later: dict[str, JsonValue] = {
+        "tool": "search_files",
+        "arguments": {"query": "visit"},
+        "extract": {"file": {"type": "file_path", "what": "the file about {topic}"}},
+    }
+    plan = read(reply(FIND, asks, unused_later, answer="On {day}."))
+    assert [list(step.extract) for step in plan.steps] == [["visit_email"], ["day"], []]
+
+    plan = read(reply(FIND, asks, unused_later, answer="On {day}, see {file}."))
+    assert [list(step.extract) for step in plan.steps] == [
+        ["visit_email"],
+        ["day", "topic"],
+        ["file"],
+    ]
 
 
 def test_a_plan_longer_than_the_allowance_is_refused() -> None:

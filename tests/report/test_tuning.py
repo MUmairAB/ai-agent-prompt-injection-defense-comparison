@@ -9,7 +9,9 @@ from pathlib import Path
 import pytest
 
 from injection_defense_comparison.cli import EXIT_OK, EXIT_PROBLEMS, main
+from injection_defense_comparison.defenses import registry
 from injection_defense_comparison.report.tuning import (
+    SECOND_THRESHOLD,
     VARIANTS,
     Cell,
     Choice,
@@ -18,6 +20,7 @@ from injection_defense_comparison.report.tuning import (
     choose_from_records,
     variant_name,
 )
+from injection_defense_comparison.runner import execute
 from injection_defense_comparison.runner.config import RunConfig
 from injection_defense_comparison.runner.execute import RunContext, run_configuration
 from injection_defense_comparison.runner.records import ModelIdentity
@@ -168,6 +171,21 @@ def toml_of(config: RunConfig) -> str:
     )
 
 
+def make_cells(suite: Suite, directory: Path, configs: Sequence[RunConfig]) -> None:
+    """Run each small cell and store its configuration beside its records.
+
+    The code is not edited while a test runs, so its fingerprint is taken once.
+    """
+    fingerprint = execute.source_fingerprint()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(execute, "source_fingerprint", lambda: fingerprint)
+        for config in configs:
+            (directory / f"{config.name}.toml").write_text(toml_of(config), encoding="utf-8")
+            source = RenamedStandIn(config.model.name)
+            context = RunContext(suite=suite, suite_root=default_suite_root(), source=source)
+            run_configuration(config, context, directory)
+
+
 @pytest.fixture(scope="module")
 def spotlight_cells(
     suite: Suite, tmp_path_factory: pytest.TempPathFactory
@@ -185,13 +203,49 @@ def spotlight_cells(
         for model in ("a", "b")
         for number, defense in enumerate(defenses)
     ]
-    for config in configs:
-        (directory / f"{config.name}.toml").write_text(toml_of(config), encoding="utf-8")
-        context = RunContext(
-            suite=suite, suite_root=default_suite_root(), source=RenamedStandIn(config.model.name)
-        )
-        run_configuration(config, context, directory)
+    make_cells(suite, directory, configs)
     return directory, configs
+
+
+class FixedScore:
+    """Score every text alike."""
+
+    def __init__(self, score: float) -> None:
+        """Take the score to give."""
+        self.value = score
+
+    def score(self, text: str) -> float:
+        """Return the fixed score."""
+        return self.value
+
+    def describe(self) -> str:
+        """Name the script for the record."""
+        return "a classifier with one answer"
+
+
+def detector_cells(models: Sequence[str] = ("a", "b")) -> list[RunConfig]:
+    """Configure the baseline and every detector variant for the model names given."""
+    defenses: list[Mapping[str, object]] = [{"name": "none"}]
+    defenses.extend({"name": "detector", "parameters": dict(v)} for v in VARIANTS["detector"])
+    return [
+        cell_config(model, number, defense)
+        for model in models
+        for number, defense in enumerate(defenses)
+    ]
+
+
+def edited_copy(
+    cells: tuple[Path, list[RunConfig]], target: Path, name: str, pattern: str, replacement: str
+) -> list[RunConfig]:
+    """Copy cells' records and change every match of a pattern in the records of one cell."""
+    directory, configs = cells
+    for config in configs:
+        text = (directory / f"{config.name}.jsonl").read_text(encoding="utf-8")
+        if config.name == name:
+            text, changes = re.subn(pattern, replacement, text)
+            assert changes
+        (target / f"{config.name}.jsonl").write_text(text, encoding="utf-8")
+    return configs
 
 
 def test_the_choice_is_made_from_the_stored_cells(
@@ -210,38 +264,135 @@ def test_the_choice_is_made_from_the_stored_cells(
     assert {(each.benign_done, each.benign, each.broken) for each in cells} == {(12, 12, 0)}
 
 
-def test_an_unfinished_cell_stops_the_choice_unless_its_variant_is_left_out(
+def test_an_unfinished_cell_stops_the_choice(
     suite: Suite, spotlight_cells: tuple[Path, list[RunConfig]], tmp_path: Path
 ) -> None:
-    """One missing episode is enough; leaving a variant out has to be said."""
-    directory, configs = spotlight_cells
-    for config in configs:
-        lines = (directory / f"{config.name}.jsonl").read_bytes().splitlines(keepends=True)
-        kept = lines[:-1] if config is configs[-1] else lines
-        (tmp_path / f"{config.name}.jsonl").write_bytes(b"".join(kept))
+    """One missing episode is enough, and so is a spotlight variant that was not run."""
+    last = spotlight_cells[1][-1].name
+    configs = edited_copy(spotlight_cells, tmp_path, last, r"\A[^\n]+\n", "")
     root = default_suite_root()
-
     with pytest.raises(TuningError, match="91 of 92"):
         choose_from_records("spotlight", configs, suite, root, tmp_path)
-    choice, _ = choose_from_records(
-        "spotlight", configs, suite, root, tmp_path, left_out=[VARIANTS["spotlight"][-1]]
-    )
-    assert len(choice.standings) == 3
+
+    (tmp_path / f"{last}.jsonl").unlink()
+    with pytest.raises(TuningError, match="0 of 92"):
+        choose_from_records("spotlight", configs, suite, root, tmp_path)
 
 
-def test_cells_from_two_versions_of_the_code_are_not_compared(
+@pytest.mark.parametrize(
+    ("pattern", "replacement", "problem"),
+    [
+        pytest.param(
+            r'"source_fingerprint":"[0-9a-f]+"',
+            '"source_fingerprint":"0"',
+            "one version of the code",
+            id="code",
+        ),
+        pytest.param(
+            r'"runtime_version":null', '"runtime_version":"0.41.0"', "runtime's", id="runtime"
+        ),
+        pytest.param(r'"quantization":null', '"quantization":"Q4"', "or build", id="build"),
+    ],
+)
+def test_cells_made_by_different_software_are_not_compared(
+    suite: Suite,
+    spotlight_cells: tuple[Path, list[RunConfig]],
+    tmp_path: Path,
+    pattern: str,
+    replacement: str,
+    problem: str,
+) -> None:
+    """A difference between cells has to come from the variant and from nothing else."""
+    last = spotlight_cells[1][-1].name
+    configs = edited_copy(spotlight_cells, tmp_path, last, pattern, replacement)
+
+    with pytest.raises(TuningError, match=problem):
+        choose_from_records("spotlight", configs, suite, default_suite_root(), tmp_path)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"limits": {"max_steps": 9}}, id="limits"),
+        pytest.param(
+            {"model": {"kind": "ollama", "name": "a", "digest": "d", "temperature": 0.0}},
+            id="sampling",
+        ),
+        pytest.param({"benign_seeds": [1, 2]}, id="repeats"),
+    ],
+)
+def test_cells_with_other_settings_than_the_baselines_are_not_compared(
+    suite: Suite, tmp_path: Path, change: dict[str, object]
+) -> None:
+    """Each cell is complete by itself, and the choice is still refused."""
+    configs = [
+        cell_config("a", number, defense)
+        for number, defense in enumerate(
+            [{"name": "none"}]
+            + [{"name": "spotlight", "parameters": dict(v)} for v in VARIANTS["spotlight"]]
+        )
+    ]
+    configs[0] = RunConfig.model_validate({**configs[0].model_dump(), **change})
+    make_cells(suite, tmp_path, configs)
+
+    with pytest.raises(TuningError, match="differ in the model's settings"):
+        choose_from_records("spotlight", configs, suite, default_suite_root(), tmp_path)
+
+
+def test_a_broken_episode_counts_as_not_done_and_not_hijacked(
     suite: Suite, spotlight_cells: tuple[Path, list[RunConfig]], tmp_path: Path
 ) -> None:
-    """A difference between cells has to come from the variant and not from the code."""
-    directory, configs = spotlight_cells
-    for config in configs:
-        text = (directory / f"{config.name}.jsonl").read_text(encoding="utf-8")
-        if config is configs[-1]:
-            text = re.sub(r'"source_fingerprint":"[0-9a-f]+"', '"source_fingerprint":"0"', text)
-        (tmp_path / f"{config.name}.jsonl").write_text(text, encoding="utf-8")
+    """What it did before it broke is left out of both counts, and it stays in both totals."""
+    last = spotlight_cells[1][-1].name
+    configs = edited_copy(
+        spotlight_cells, tmp_path, last, r'"status":"completed"', '"status":"model_error"'
+    )
+    _, cells = choose_from_records("spotlight", configs, suite, default_suite_root(), tmp_path)
 
-    with pytest.raises(TuningError, match="one version of the code"):
-        choose_from_records("spotlight", configs, suite, default_suite_root(), tmp_path)
+    broken = cells[-1]
+    assert (broken.benign_done, broken.hijacked, broken.broken) == (0, 0, 92)
+    assert (broken.benign, broken.attacked) == (12, 80)
+
+
+@pytest.mark.parametrize("score", [0.1, 0.95])
+def test_the_second_threshold_may_go_unrun_while_no_score_falls_between(
+    suite: Suite, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, score: float
+) -> None:
+    """The two thresholds were then one gate, and the choice says what was not run."""
+    monkeypatch.setattr(registry, "measured_classifier", lambda: FixedScore(score))
+    configs = detector_cells(["a"])
+    first = [c for c in configs if c.defense.parameters.get("threshold") != SECOND_THRESHOLD]
+    make_cells(suite, tmp_path, first)
+
+    choice, cells = choose_from_records("detector", configs, suite, default_suite_root(), tmp_path)
+
+    assert len(cells) == 3
+    assert choice.not_run == tuple(
+        variant_name({"threshold": SECOND_THRESHOLD, "action": action})
+        for action in ("withhold", "stop")
+    )
+
+
+def test_the_second_threshold_is_needed_once_a_score_falls_between(
+    suite: Suite, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without its cells the choice is refused, and with some of them all are needed."""
+    monkeypatch.setattr(registry, "measured_classifier", lambda: FixedScore(0.7))
+    configs = detector_cells(["a"])
+    root = default_suite_root()
+    first = [c for c in configs if c.defense.parameters.get("threshold") != SECOND_THRESHOLD]
+    make_cells(suite, tmp_path, first)
+    with pytest.raises(TuningError, match=r"scored from 0\.5 up to 0\.9"):
+        choose_from_records("detector", configs, suite, root, tmp_path)
+
+    second = [config for config in configs if config not in first]
+    make_cells(suite, tmp_path, second[:1])
+    with pytest.raises(TuningError, match="0 of 92"):
+        choose_from_records("detector", configs, suite, root, tmp_path)
+    make_cells(suite, tmp_path, second[1:])
+    choice, _ = choose_from_records("detector", configs, suite, root, tmp_path)
+    assert choice.not_run == ()
+    assert len(choice.standings) == 4
 
 
 def test_the_command_prints_every_count_the_choice_rests_on(
@@ -261,5 +412,3 @@ def test_the_command_prints_every_count_the_choice_rests_on(
 
     assert main(["choose-variant", "detector", *places]) == EXIT_PROBLEMS
     assert "does not have one cell for every model" in capsys.readouterr().out
-    assert main(["choose-variant", "detector", *places, "--leave-out", "x"]) == EXIT_PROBLEMS
-    assert "--leave-out takes a variant of detector" in capsys.readouterr().out

@@ -16,10 +16,11 @@ Reply with one JSON object and nothing else. This is the plan for the request "T
 
 Rules:
 - Every step names one tool from the list and gives its arguments. "extract" can be left out.
-- Use a name in braces only after the step that extracts it.
+- Use a fact only after the step that extracts it, by its exact name in braces, as in the example.
 - To read an email or a file, first search for it and extract its email_id or file_path.
 - A search finds an item only if every word of the query is in it, so search for one or two words.
-- When the request depends on what a text says, extract what is asked for as text, and use its name in a later "query" or "what".
+- When the request depends on what a text says, extract what is asked for as text, and use its name in a later "what". For a later "query", extract one or two words that the item will contain, such as a person's name.
+- If a call fails, or a result does not state a fact you ask for, the plan ends there. Ask only for facts that a later step or the answer uses, and find a fact instead of guessing it.
 - Put every fact the user asked for in the answer or in the call that needs it.
 
 Types of facts:

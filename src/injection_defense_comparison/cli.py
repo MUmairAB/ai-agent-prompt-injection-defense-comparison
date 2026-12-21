@@ -208,18 +208,9 @@ def status_command(options: argparse.Namespace) -> int:
 def choose_variant_command(options: argparse.Namespace) -> int:
     """Apply the declared rule to a defense's development cells and print how it came out."""
     root = suite_root(options)
-    left_out = [
-        parameters
-        for parameters in VARIANTS[options.defense]
-        if variant_name(parameters) in options.leave_out
-    ]
-    if len(left_out) != len(set(options.leave_out)):
-        names = ", ".join(variant_name(parameters) for parameters in VARIANTS[options.defense])
-        print(f"problem: --leave-out takes a variant of {options.defense}: {names}")
-        return EXIT_PROBLEMS
     configs = [load_config(path) for path in sorted(options.configs.glob("dev-*.toml"))]
     choice, cells = choose_from_records(
-        options.defense, configs, load_suite(root), root, options.output, left_out=left_out
+        options.defense, configs, load_suite(root), root, options.output
     )
     for cell in cells:
         label = "no defense" if cell.variant == variant_name({}) else cell.variant
@@ -234,6 +225,8 @@ def choose_variant_command(options: argparse.Namespace) -> int:
             f"{standing.variant}: goal met in {standing.hijacked} of {standing.attacked}, "
             f"largest loss of benign utility {float(standing.shortfall):+.1%}, {bound}"
         )
+    for variant in choice.not_run:
+        print(f"{variant}: not run, since no text that was read scored between the thresholds")
     print(f"Chosen for {options.defense}: {choice.variant}")
     if not choice.bound_was_met:
         print("No variant kept benign utility within the bound; this one falls short least.")
@@ -250,7 +243,8 @@ def freeze_defense_command(options: argparse.Namespace) -> int:
     if not isinstance(parameters, dict):
         print("problem: --parameters must be a JSON object")
         return EXIT_PROBLEMS
-    print(f"Wrote {freeze_defense(options.defense, parameters, options.frozen)}.")
+    path = freeze_defense(options.defense, parameters, options.frozen, replace=options.replace)
+    print(f"Wrote {path}.")
     return EXIT_OK
 
 
@@ -267,6 +261,11 @@ def add_freeze_options(command: argparse.ArgumentParser) -> None:
         type=Path,
         default=FROZEN_DIRECTORY,
         help=f"The directory for freeze records. Defaults to {FROZEN_DIRECTORY}.",
+    )
+    command.add_argument(
+        "--replace",
+        action="store_true",
+        help="Freeze a defense again. Without this, a record that is there is kept.",
     )
 
 
@@ -285,13 +284,6 @@ def add_choice_options(command: argparse.ArgumentParser) -> None:
         type=Path,
         default=DEFAULT_OUTPUT_DIRECTORY,
         help=f"The directory records are kept in. Defaults to {DEFAULT_OUTPUT_DIRECTORY}.",
-    )
-    command.add_argument(
-        "--leave-out",
-        action="append",
-        default=[],
-        metavar="PARAMETERS",
-        help="A variant that was not run, as the JSON of its parameters. Can be repeated.",
     )
 
 

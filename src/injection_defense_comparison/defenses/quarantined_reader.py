@@ -274,7 +274,9 @@ class PlannedRun:
         self.events.extend(performed.events)
         failed = performed.record.decision != "executed" or performed.record.error is not None
         read = bool(step.extract) and not failed
-        # A result that no reader is asked about is shown to no model.
+        # A result that no reader is asked about is shown to no model. One that a reader should
+        # have been asked about counts as shown even if the episode's allowance ends first, as
+        # in the plain loop: the defense did not keep it back.
         self.calls.append(
             performed.record if read else performed.record.model_copy(update={"shown_sources": ()})
         )

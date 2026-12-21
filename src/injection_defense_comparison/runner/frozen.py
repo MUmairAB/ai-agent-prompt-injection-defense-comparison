@@ -5,6 +5,9 @@ stopped changing. A freeze record says what a defense was at that point: its
 parameters, its prompts and a fingerprint of the code that decides what an episode
 is. A held-out run is refused while any measured defense has no such record, or has
 one that no longer describes the code, or is configured with other parameters.
+
+A freeze does not cover the model's settings and the limits of an episode. Those are in
+the configuration files, and every episode record names the ones it was made with.
 """
 
 import json
@@ -66,12 +69,22 @@ def prompts_of(defense: str) -> dict[str, str]:
 
 
 def freeze_defense(
-    defense: str, parameters: Mapping[str, JsonValue], directory: Path = FROZEN_DIRECTORY
+    defense: str,
+    parameters: Mapping[str, JsonValue],
+    directory: Path = FROZEN_DIRECTORY,
+    *,
+    replace: bool = False,
 ) -> Path:
-    """Write the freeze record of a measured defense, replacing one that is there."""
+    """Write the freeze record of a measured defense; one that is there stays unless told."""
     if defense not in MEASURED_DEFENSES:
         raise RunRefusedError(
             f"{defense!r} is not a measured defense; the choices are {list(MEASURED_DEFENSES)}."
+        )
+    path = directory / f"{defense}.json"
+    if path.exists() and not replace:
+        raise RunRefusedError(
+            f"{defense!r} is frozen already in {path}. Freezing it again is a change to list "
+            "in docs/method.md; give --replace to do it."
         )
     build_defense(defense, parameters)
     record = FreezeRecord(
@@ -82,7 +95,6 @@ def freeze_defense(
         revision=code_revision(),
     )
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{defense}.json"
     path.write_text(
         json.dumps(record.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",

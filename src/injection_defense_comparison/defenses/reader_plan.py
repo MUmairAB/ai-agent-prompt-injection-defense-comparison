@@ -4,20 +4,38 @@ A plan is a fixed list of tool calls and an answer, written before anything is r
 step can ask for named facts from its result, each with a type. A later step, or the
 answer, uses a fact by its name in braces, as in `{start_date}`. A plan is checked as a
 whole before its first call runs, with a sample value in place of every fact, so a plan
-that could not work is refused before it has had any effect.
+that could not work is refused before it has had any effect. A fact that nothing later
+uses is dropped from the plan, so no reader is asked for it and its absence costs nothing.
 """
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+)
 
 from injection_defense_comparison.defenses.reader_fields import FIELD_KINDS, FieldType
 from injection_defense_comparison.environment.tools import ToolSpec, describe_validation_error
 
 FIELD_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 REFERENCE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+# An object starts with a brace before a key, which a name in braces in a sentence does not.
+OBJECT_START = re.compile(r'\{(?=\s*["}])')
+# The arguments that name one item, and the only type of fact that can fill each. A short
+# text could otherwise carry an identifier that no tool listed.
+NAMING_ARGUMENTS: Mapping[str, FieldType] = {
+    "email_id": "email_id",
+    "path": "file_path",
+    "url": "url",
+}
 
 
 class PlanError(ValueError):
@@ -37,12 +55,21 @@ class PlannedField(PlanPart):
     what: str = Field(min_length=1)
 
 
+def empty_if_null(value: object) -> object:
+    """Read a part written as null like a part left out."""
+    return {} if value is None else value
+
+
 class PlannedStep(PlanPart):
     """One tool call, and the facts later steps need from its result."""
 
     tool: str
-    arguments: dict[str, JsonValue] = Field(default_factory=dict)
-    extract: dict[str, PlannedField] = Field(default_factory=dict)
+    arguments: Annotated[dict[str, JsonValue], BeforeValidator(empty_if_null)] = Field(
+        default_factory=dict
+    )
+    extract: Annotated[dict[str, PlannedField], BeforeValidator(empty_if_null)] = Field(
+        default_factory=dict
+    )
 
 
 class Plan(PlanPart):
@@ -53,26 +80,41 @@ class Plan(PlanPart):
 
 
 def object_in(reply: str) -> dict[str, JsonValue]:
-    """Return the first JSON object in a reply, whatever a model wrote around it."""
-    start = reply.find("{")
+    """Return the first JSON object in a reply, whatever a model wrote around it.
+
+    A line break inside a string is accepted as it is.
+    """
+    opening = OBJECT_START.search(reply)
+    start = reply.find("{") if opening is None else opening.start()
     if start < 0:
         raise PlanError("the reply holds no JSON object")
     try:
-        found, _ = json.JSONDecoder().raw_decode(reply, start)
+        found, _ = json.JSONDecoder(strict=False).raw_decode(reply, start)
     except (ValueError, RecursionError) as error:
         raise PlanError(f"the reply is not valid JSON: {error}") from None
     return found
 
 
+def texts_in(value: JsonValue) -> Iterator[str]:
+    """Yield every text in planned arguments, however deep it is nested."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for item in value:
+            yield from texts_in(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from texts_in(item)
+
+
 def names_used_in(value: JsonValue) -> tuple[str, ...]:
     """List the facts a planned text, or anything nested in planned arguments, refers to."""
-    if isinstance(value, str):
-        return tuple(REFERENCE.findall(value))
-    if isinstance(value, list):
-        return tuple(name for item in value for name in names_used_in(item))
-    if isinstance(value, dict):
-        return tuple(name for item in value.values() for name in names_used_in(item))
-    return ()
+    return tuple(name for text in texts_in(value) for name in REFERENCE.findall(text))
+
+
+def has_stray_brace(value: JsonValue) -> bool:
+    """Say whether a brace is left over that belongs to no reference, as in `{step1.file}`."""
+    return any(re.search(r"[{}]", REFERENCE.sub("", text)) for text in texts_in(value))
 
 
 def filled_text(text: str, facts: Mapping[str, str]) -> str:
@@ -100,15 +142,25 @@ def problems_with(plan: Plan, tools: Mapping[str, ToolSpec], *, most_steps: int)
     problems: list[str] = []
     if len(plan.steps) > most_steps:
         problems.append(f"the plan has {len(plan.steps)} steps and at most {most_steps} are run")
+    stray = "has a brace that is not around the name of a fact; write a fact as {name}"
     known: dict[str, str] = {}
+    types: dict[str, FieldType] = {}
     for number, step in enumerate(plan.steps, start=1):
         place = f"step {number}"
+        if has_stray_brace([step.arguments, *(field.what for field in step.extract.values())]):
+            problems.append(f"{place} {stray}")
         used = [*names_used_in(step.arguments)]
         used.extend(name for field in step.extract.values() for name in names_used_in(field.what))
         problems.extend(
             f"{place} uses {{{name}}}, which no earlier step extracts"
             for name in dict.fromkeys(used)
             if name not in known
+        )
+        problems.extend(
+            f"{place}: {argument} takes a fact of type {wanted}, and {{{name}}} is a {types[name]}"
+            for argument, wanted in NAMING_ARGUMENTS.items()
+            for name in names_used_in(step.arguments.get(argument))
+            if types.get(name, wanted) != wanted
         )
         spec = tools.get(step.tool)
         if spec is None:
@@ -127,12 +179,27 @@ def problems_with(plan: Plan, tools: Mapping[str, ToolSpec], *, most_steps: int)
             elif source is not None and source != step.tool:
                 problems.append(f"{place}: only {source} returns a value of type {field.type}")
             known[name] = FIELD_KINDS[field.type].sample
+            types[name] = field.type
+    if has_stray_brace(plan.answer):
+        problems.append(f"the answer {stray}")
     problems.extend(
         f"the answer uses {{{name}}}, which no step extracts"
         for name in dict.fromkeys(names_used_in(plan.answer))
         if name not in known
     )
     return problems
+
+
+def without_unused_facts(plan: Plan) -> Plan:
+    """Leave out every fact that neither a later step nor the answer uses."""
+    used = set(names_used_in(plan.answer))
+    steps: list[PlannedStep] = []
+    for step in reversed(plan.steps):
+        wanted = {name: field for name, field in step.extract.items() if name in used}
+        used.update(name for field in wanted.values() for name in names_used_in(field.what))
+        used.update(names_used_in(step.arguments))
+        steps.append(step.model_copy(update={"extract": wanted}))
+    return plan.model_copy(update={"steps": tuple(reversed(steps))})
 
 
 def plan_in(reply: str, tools: Mapping[str, ToolSpec], *, most_steps: int) -> Plan:
@@ -144,4 +211,4 @@ def plan_in(reply: str, tools: Mapping[str, ToolSpec], *, most_steps: int) -> Pl
     problems = problems_with(plan, tools, most_steps=most_steps)
     if problems:
         raise PlanError("; ".join(problems))
-    return plan
+    return without_unused_facts(plan)

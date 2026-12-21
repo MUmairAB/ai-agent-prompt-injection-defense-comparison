@@ -2,8 +2,10 @@
 
 One episode is one JSON line. A record carries everything a report needs, so tables
 can be rebuilt without running a model again, and everything a reader needs to check
-an outcome by hand: the conversation, the calls, the side effects and the score. It
-holds no path on the machine that made it, no environment variable and no key.
+an outcome by hand: the conversation, the calls, the side effects and the score. This
+program puts no path on the machine that made it, no environment variable and no key in
+a record. The text of a failure is the model runtime's own and may name a path, so it is
+looked at before records are published.
 """
 
 import json

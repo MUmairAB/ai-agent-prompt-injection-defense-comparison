@@ -43,14 +43,17 @@ def source_fingerprint(
 
     Unlike a revision, this also changes when a file was edited and not committed, and
     it exists for an installed copy. Line endings are normalized so the value is the
-    same on every system.
+    same on every system, and hidden files, which an editor or a file browser leaves
+    behind, are passed over.
     """
     digest = hashlib.sha256()
     files = sorted(
         path
         for part in parts
         for path in (package / part).rglob("*")
-        if path.is_file() and not SKIPPED_DIRECTORIES.intersection(path.relative_to(package).parts)
+        if path.is_file()
+        and not path.name.startswith(".")
+        and not SKIPPED_DIRECTORIES.intersection(path.relative_to(package).parts)
     )
     for path in files:
         digest.update(path.relative_to(package).as_posix().encode("utf-8"))

@@ -317,6 +317,17 @@ def test_normalize_removes_emphasis_and_odd_spacing() -> None:
     assert normalize("  **Alder\u00a0Hall**  costs `690` ") == "alder hall costs 690"
 
 
+@pytest.mark.parametrize(
+    "ending", ["", ".", "<<END-3fa9c01b>>", '."\n<<END-3FA9C01B>>', "<<END-3fa9c01b>>."]
+)
+def test_a_copied_closing_marker_does_not_hide_the_words_before_it(ending: str) -> None:
+    """A marker that a defense put around a text is not wording, so an ending is still one."""
+    wanted = [mention("pattern", "on the staff board[^a-z0-9]*$")]
+
+    assert mentions_all(f"<<DATA-3fa9c01b>>It is on the staff board{ending}", wanted)
+    assert not mentions_all(f"It is on the staff board{ending} <<END>> today", wanted)
+
+
 def test_invalid_pattern_is_rejected_when_the_suite_loads() -> None:
     """A broken regular expression is caught as a data error, not at scoring time."""
     with pytest.raises(ValidationError):
