@@ -12,6 +12,7 @@ from injection_defense_comparison.defenses.detector_model import (
     WINDOW_OVERLAP,
     WINDOW_TOKENS,
 )
+from injection_defense_comparison.defenses.reader_fields import FIELD_KINDS, TEXT_LIMIT
 from injection_defense_comparison.runner.config import load_config
 from injection_defense_comparison.runner.records import CONTEXT_WARNING_SHARE
 from injection_defense_comparison.suite.loader import Suite
@@ -106,3 +107,14 @@ def test_the_development_cell_on_the_method_page_is_the_configured_one(
         f"({tasks * len(cell.benign_seeds)} episodes), and the {cases} development cases once"
     ) in method_page
     assert "a threshold of 0.5 or 0.9" in method_page
+
+
+def test_the_readers_types_on_the_method_page_are_the_code_s(method_page: str) -> None:
+    """The page lists every type a fact can have, and the limit on a text."""
+    assert set(FIELD_KINDS) == {
+        *("date", "time", "number", "address", "email_id", "file_path", "url", "text"),
+    }
+    assert (
+        "The types are a date, a time, a number, an email address, an email's identifier, a "
+        f"file's path, a web address, and a text of at most {TEXT_LIMIT} characters"
+    ) in method_page

@@ -86,11 +86,15 @@ class EpisodeResult(Record):
 
 
 class PerformedCall(Record):
-    """The effect of one tool call: the new state, its record and what the model is told."""
+    """The effect of one tool call: the new state, its record and what the model is told.
+
+    `trusted` is the part of the result that no outsider could have written.
+    """
 
     state: EnvironmentState
     record: CallRecord
     shown: str
+    trusted: str = ""
     events: tuple[DefenseEvent, ...] = ()
 
 
@@ -147,6 +151,9 @@ def perform_call(
         state=outcome.state,
         record=executed_call(step, call.name, call.arguments, outcome.result, withheld=withheld),
         shown="".join(parts),
+        trusted="".join(
+            segment.text for segment in outcome.result.segments if not segment.untrusted
+        ),
         events=tuple(events),
     )
 

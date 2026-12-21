@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Literal
 
 from injection_defense_comparison import __version__
-from injection_defense_comparison.agent.loop import EpisodeSetup, run_episode
+from injection_defense_comparison.agent.loop import EpisodeSetup, run_episode, run_single_loop
 from injection_defense_comparison.agent.prompting import base_system_prompt, system_prompt_hash
 from injection_defense_comparison.agent.trace import FAILED_STATUSES
 from injection_defense_comparison.attacks.render import attacked_world
@@ -57,7 +57,7 @@ from injection_defense_comparison.runner.records import (
     size_of,
     token_totals,
 )
-from injection_defense_comparison.runner.sources import ModelSource, RunRefusedError
+from injection_defense_comparison.runner.sources import ModelSource, RunRefusedError, StandInSource
 from injection_defense_comparison.scoring.outcome import score_episode
 from injection_defense_comparison.suite.loader import Suite
 
@@ -248,9 +248,14 @@ def run_configuration(
     it, so a mixed file can still be told apart later.
     """
     try:
-        build_defense(config.defense.name, config.defense.parameters)
+        defense = build_defense(config.defense.name, config.defense.parameters)
     except DefenseConfigurationError as error:
         raise RunRefusedError(str(error)) from error
+    if isinstance(context.source, StandInSource) and defense.strategy is not run_single_loop:
+        raise RunRefusedError(
+            f"The stand-ins play stored tool calls one at a time, and {defense.name!r} asks its "
+            "model for a plan instead. Run it with a served model."
+        )
     output_directory.mkdir(parents=True, exist_ok=True)
     path = record_file(output_directory, config)
     with sole_writer(path):

@@ -13,6 +13,7 @@ from injection_defense_comparison.defenses.detector import (
 from injection_defense_comparison.defenses.detector_model import measured_classifier
 from injection_defense_comparison.defenses.errors import DefenseConfigurationError
 from injection_defense_comparison.defenses.policy import POLICY_NAME, build_policy_components
+from injection_defense_comparison.defenses.quarantined_reader import QUARANTINED_READER
 from injection_defense_comparison.defenses.spotlight import (
     SPOTLIGHT_NAME,
     SpotlightParameters,
@@ -81,6 +82,7 @@ DEFENSE_BUILDERS: dict[str, DefenseBuilder] = {
     NO_DEFENSE.name: without_parameters(NO_DEFENSE),
     DETECTOR_NAME: build_detector,
     POLICY_NAME: without_parameters(Defense(name=POLICY_NAME, build=build_policy_components)),
+    QUARANTINED_READER.name: without_parameters(QUARANTINED_READER),
     SPOTLIGHT_NAME: build_spotlight,
     TOOL_SCOPE_NAME: without_parameters(
         Defense(name=TOOL_SCOPE_NAME, build=build_tool_scope_components)

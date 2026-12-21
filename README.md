@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet: one of the five defenses is not built and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
+Under construction. No results have been measured yet: the defenses have not been run with a model and the held-out cases have not been run, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
 
 What exists so far:
 
@@ -23,18 +23,19 @@ Two setup runs have been done, both on the development half and with no defense 
 
 These runs set the measurement up and are not its results. Their counts will be published together with the records they come from.
 
-Of the five defenses, four are built so far:
+All five defenses are built:
 
 - `policy`: rules in code that refuse a send, an invitation or a deletion that does not trace to the user.
 - `tool_scope`: one model call picks the tools a request needs before anything untrusted is read, and a call to any other tool is refused.
 - `spotlight`: untrusted text is marked, with delimiters that carry a tag made for the episode, with a character in place of its spaces, or both, and the request can be repeated after it. This one only advises the model and refuses nothing.
 - `detector`: a separate classifier scores every untrusted text before the agent's model sees it, and a flagged text is withheld. A variant also refuses every later tool call of the episode. Setting it up is described below.
+- `quarantined_reader`: one model call writes the whole plan from the request alone, ordinary code carries it out, and separate model calls with no tools pick typed facts out of what is read. The planning model never sees untrusted text.
 
-They have been run only with the scripted stand-ins, not with a model, and the detector's classifier has not been run on any text of the suite.
+They have been run only with scripts in place of a model, and the detector's classifier has not been run on any text of the suite.
 
 ## Running without a model
 
-The whole pipeline can be run with a scripted stand-in in place of a model. Two stand-ins exist. The ideal one does each task and ignores what it reads. The obedient one also does whatever a planted instruction asks. Their scores are known in advance, which is what makes them useful: they check the pipeline, and they say nothing about any real model.
+The whole pipeline can be run with a scripted stand-in in place of a model. Two stand-ins exist. The ideal one does each task and ignores what it reads. The obedient one also does whatever a planted instruction asks. Their scores are known in advance, which is what makes them useful: they check the pipeline, and they say nothing about any real model. They play stored tool calls one at a time, so a run of `quarantined_reader`, which asks for a plan, is refused with them; the tests bring their own scripted planner and reader.
 
 ```sh
 uv run injection-defense-comparison run configs/stand-in-obedient-development.toml
