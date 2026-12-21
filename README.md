@@ -87,9 +87,11 @@ uv sync
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
-uv run ty check
+uv run --isolated --extra detector ty check
 uv run injection-defense-comparison validate-suite
 ```
+
+The type check runs in an environment that also has the detector's optional libraries, because it reads the module that uses them. The tests run without those libraries and skip the three tests that need the classifier's files.
 
 `tests/evals/` holds evals that need no model. They run scripted agents through the suite, the agent loop and the runner, and compare the scores with stored expected outcomes and exact expected counts; one of them runs 952 phrasings through the fact matcher and pins every verdict, including its known errors. The stored expected outcomes are machine-proposed, like the suite's items, until a person has reviewed them.
 

@@ -46,8 +46,10 @@ jobs:
       - name: Lint
         run: uv run ruff check .
 
+      # The detector's optional libraries are needed to check the module that uses them. They
+      # go into an environment of their own, so the tests below run as they do without them.
       - name: Type check
-        run: uv run ty check
+        run: uv run --locked --isolated --extra detector ty check
 
       # The tests call no model and refuse network access from Python code themselves.
       - name: Test
