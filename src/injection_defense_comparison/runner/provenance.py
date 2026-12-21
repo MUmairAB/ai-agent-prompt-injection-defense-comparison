@@ -36,7 +36,9 @@ def suite_hash(root: Path) -> str:
     return canonical_hash(suite_fingerprints(root))
 
 
-def source_fingerprint(package: Path = PACKAGE_DIRECTORY) -> str:
+def source_fingerprint(
+    package: Path = PACKAGE_DIRECTORY, parts: tuple[str, ...] = EPISODE_CODE
+) -> str:
     """Hash the source and prompt files that produce an episode, so a record names its code.
 
     Unlike a revision, this also changes when a file was edited and not committed, and
@@ -46,7 +48,7 @@ def source_fingerprint(package: Path = PACKAGE_DIRECTORY) -> str:
     digest = hashlib.sha256()
     files = sorted(
         path
-        for part in EPISODE_CODE
+        for part in parts
         for path in (package / part).rglob("*")
         if path.is_file() and not SKIPPED_DIRECTORIES.intersection(path.relative_to(package).parts)
     )

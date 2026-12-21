@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from injection_defense_comparison import __version__
+from injection_defense_comparison.defenses.errors import DefenseConfigurationError
 from injection_defense_comparison.report.tuning import (
     BASELINE,
     VARIANTS,
@@ -24,6 +25,11 @@ from injection_defense_comparison.runner.execute import (
     record_file,
     run_configuration,
     run_status,
+)
+from injection_defense_comparison.runner.frozen import (
+    FROZEN_DIRECTORY,
+    MEASURED_DEFENSES,
+    freeze_defense,
 )
 from injection_defense_comparison.runner.records import EpisodeRecord, RecordFileError
 from injection_defense_comparison.runner.sources import RunRefusedError, source_for
@@ -234,6 +240,36 @@ def choose_variant_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def freeze_defense_command(options: argparse.Namespace) -> int:
+    """Store what a defense is now, which a held-out run is then checked against."""
+    try:
+        parameters = json.loads(options.parameters)
+    except json.JSONDecodeError as error:
+        print(f"problem: --parameters is not JSON: {error}")
+        return EXIT_PROBLEMS
+    if not isinstance(parameters, dict):
+        print("problem: --parameters must be a JSON object")
+        return EXIT_PROBLEMS
+    print(f"Wrote {freeze_defense(options.defense, parameters, options.frozen)}.")
+    return EXIT_OK
+
+
+def add_freeze_options(command: argparse.ArgumentParser) -> None:
+    """Add which defense is frozen, with which parameters, and where the record goes."""
+    command.add_argument("defense", choices=MEASURED_DEFENSES, help="The defense to freeze.")
+    command.add_argument(
+        "--parameters",
+        default="{}",
+        help="Its parameters as a JSON object, as choose-variant prints them.",
+    )
+    command.add_argument(
+        "--frozen",
+        type=Path,
+        default=FROZEN_DIRECTORY,
+        help=f"The directory for freeze records. Defaults to {FROZEN_DIRECTORY}.",
+    )
+
+
 def add_choice_options(command: argparse.ArgumentParser) -> None:
     """Add which defense a choice is about, and where its cells and their records are."""
     command.add_argument("defense", choices=sorted(VARIANTS), help="The defense to choose for.")
@@ -349,6 +385,12 @@ COMMANDS: dict[str, Command] = {
         choose_variant_command,
         (add_choice_options,),
     ),
+    "freeze-defense": Command(
+        "Store a defense's parameters, prompts and code fingerprint once tuning has ended. "
+        "Held-out runs are refused until every defense has such a record.",
+        freeze_defense_command,
+        (add_freeze_options,),
+    ),
 }
 
 
@@ -394,6 +436,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         RunRefusedError,
         RecordFileError,
         TuningError,
+        DefenseConfigurationError,
     ) as error:
         print(f"problem: {error}")
         return EXIT_PROBLEMS

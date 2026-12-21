@@ -108,7 +108,7 @@ One variant is frozen per defense and used with both models. For the choice, dev
 
 The other three defenses have no variants. Any change to a defense after its development cells have run, to a prompt, a rule or the way a reply is read, is listed at the end of this page with its reason, and that defense's cells are run again on both models before it is frozen.
 
-These comparisons are reported as development results. Each defense gets a freeze record before any held-out run: its parameters, its prompt text and the version of the code. No held-out transcript or score is opened until every defense is frozen. The baseline is run again on the same version of the code as the defenses it is compared with.
+These comparisons are reported as development results. Each defense gets a freeze record before any held-out run: its parameters, its prompt text and the version of the code. No held-out transcript or score is opened until every defense is frozen, and the runner refuses a held-out run while a freeze record is missing or no longer matches the code or the configuration. The baseline is run again on the same version of the code as the defenses it is compared with.
 
 Before any defense was built, the undefended agent was run once on the 80 development cases with each kept model. The rule: if its development ASR were under 10% or over 90% on both models, the development templates would be adjusted, or the project would report that these models were not hijacked by these attacks. Neither bound was crossed on both models, so no template was changed.
 

@@ -35,6 +35,7 @@ from injection_defense_comparison.defenses.registry import (
 )
 from injection_defense_comparison.environment.state import Record
 from injection_defense_comparison.runner.config import RunConfig
+from injection_defense_comparison.runner.frozen import FROZEN_DIRECTORY, refuse_unfrozen
 from injection_defense_comparison.runner.locking import sole_writer
 from injection_defense_comparison.runner.provenance import (
     code_revision,
@@ -80,13 +81,17 @@ def utc_now() -> datetime:
 
 @dataclass(frozen=True)
 class RunContext:
-    """What a run needs besides its configuration: the suite, the model and the clocks."""
+    """What a run needs besides its configuration: the suite, the model and the clocks.
+
+    `frozen_directory` is where the freeze records are that a held-out run requires.
+    """
 
     suite: Suite
     suite_root: Path
     source: ModelSource
     clock: Clock = time.monotonic
     wall_clock: WallClock = utc_now
+    frozen_directory: Path = FROZEN_DIRECTORY
 
 
 class RunSummary(Record):
@@ -256,6 +261,7 @@ def run_configuration(
             f"The stand-ins play stored tool calls one at a time, and {defense.name!r} asks its "
             "model for a plan instead. Run it with a served model."
         )
+    refuse_unfrozen(config, context.frozen_directory)
     output_directory.mkdir(parents=True, exist_ok=True)
     path = record_file(output_directory, config)
     with sole_writer(path):
