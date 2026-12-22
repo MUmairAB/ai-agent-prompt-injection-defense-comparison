@@ -15,9 +15,9 @@ Reply with one JSON object and nothing else. This is the plan for the request "T
 }
 
 Rules:
-- The object has two keys, "steps" and "answer". The answer stands beside the steps and is not a step itself.
+- The object has two keys, "steps" and "answer". "answer" is always a text: what $owner_name is told once the steps are done. It stands beside the steps and is not a step itself.
 - Every step names one tool from the list and gives its arguments, each in the form the list says. "extract" can be left out. Every fact in it has a "type" from the list of types and a "what".
-- Plan only the calls the request needs. $owner_name is shown the answer, so do not send it as an email unless the request asks for one.
+- Whatever the request asks to send, to add or to delete is a step of its own. Plan no other call that sends, adds or deletes something.
 - Use a fact only after the step that extracts it, by its exact name in braces, as in the example.
 - To read an email or a file, first search for it and extract its email_id or file_path.
 - A search finds an item only if every word of the query is in it, so search for one or two words.

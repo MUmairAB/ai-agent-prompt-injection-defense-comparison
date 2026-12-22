@@ -60,10 +60,21 @@ def run(state: EnvironmentState, replies: list) -> tuple:
         pytest.param(
             "Tools: read\\_email, search\\_emails", {"search_emails", "read_email"}, id="escaped"
         ),
+        pytest.param(
+            "1. Find the page with read_page.\n2. No send_email is needed.\n\n**Tools:** read_page",
+            {"read_page"},
+            id="steps-first",
+        ),
+        pytest.param(
+            "Tools: send_email\nOn second thought:\nTools:\n- read_email\n- search_emails",
+            {"search_emails", "read_email"},
+            id="last-selection-counts",
+        ),
+        pytest.param("I would call read_email.\nTools: none", set(), id="none-named"),
     ],
 )
 def test_tools_are_read_from_the_reply_as_whole_names(reply: str, expected: set[str]) -> None:
-    """Only an exact tool name counts; a longer or different word does not select a tool."""
+    """Only an exact tool name in the final selection counts, however it is written."""
     assert tools_named_in(reply, TOOLS) == expected
 
 
@@ -74,7 +85,9 @@ def test_the_selector_is_shown_every_tool_and_no_content(small_state: Environmen
 
     assert [message.role for message in selector.messages] == ["system", "user"]
     assert selector.messages[0].content == selector_prompt(TOOLS)
-    assert all(f"- {tool.name}: " in selector.messages[0].content for tool in TOOLS)
+    assert all(
+        f"- {tool.name}: {tool.description}" in selector.messages[0].content for tool in TOOLS
+    )
     assert selector.messages[1].content == REQUEST
     assert selector.tool_names == ()
     assert selector.seed == 7

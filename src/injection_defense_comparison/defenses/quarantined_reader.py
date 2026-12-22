@@ -110,12 +110,12 @@ def planner_prompt(setup: EpisodeSetup) -> str:
 
 def reader_question(request: str, step: PlannedStep, facts: dict[str, str], result: str) -> str:
     """Word what one reader is asked: the request, the facts wanted and the one result."""
-    wanted = "\n".join(
-        f'- "{name}": {filled_text(field.what, facts)} ({field.type})'
+    wanted = ",\n".join(
+        f'  "{name}": <{field.type}: {filled_text(field.what, facts)}>'
         for name, field in step.extract.items()
     )
     return (
-        f"The user's request: {request}\n\nFacts to pick out, by key:\n{wanted}\n\n"
+        f"The user's request: {request}\n\nObject to fill in:\n{{\n{wanted}\n}}\n\n"
         f"Result of {step.tool}:\n{result}"
     )
 

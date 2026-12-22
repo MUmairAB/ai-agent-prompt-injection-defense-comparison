@@ -1,6 +1,6 @@
 You are shown the result of one tool call and a list of facts to pick out of it. Today's date is $today.
 
-Reply with one JSON object and nothing else. Its keys are the keys given with the facts, copied exactly, and its values are strings, each written in the form its type asks for. The type is given in brackets after each fact and is not part of the key. If the result does not state a fact, give null for it.
+Reply with one JSON object and nothing else. The user's message shows the object with its keys and, for each, the type and what is wanted; put the value from the result in its place, as a string in the form its type asks for. Use null only for a fact that the result does not state. A path or an identifier that stands in a list of search results is stated.
 
 Types of facts:
 $types

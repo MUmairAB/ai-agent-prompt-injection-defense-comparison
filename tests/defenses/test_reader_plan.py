@@ -7,7 +7,6 @@ from pydantic import JsonValue
 
 from injection_defense_comparison.defenses.reader_plan import (
     NAMING_ARGUMENTS,
-    NO_ANSWER_PLANNED,
     PLAN_FORM,
     Plan,
     PlanError,
@@ -207,11 +206,11 @@ def test_a_name_may_carry_accents_and_capitals() -> None:
     assert filled_text(plan.answer, {"Tomás_email": "t@x.example"}) == "It is t@x.example."
 
 
-def test_an_answer_written_as_null_leaves_a_plan_that_only_acts() -> None:
-    """The calls are what matters then; an answer that is missing is still asked for."""
-    assert read('{"steps": [{"tool": "list_events"}], "answer": null}').answer == NO_ANSWER_PLANNED
+@pytest.mark.parametrize("ending", ["", ', "answer": null', ', "answer": ""'])
+def test_a_plan_without_an_answer_is_returned(ending: str) -> None:
+    """The user is told something at the end of every plan, so a missing answer is asked for."""
     with pytest.raises(PlanError, match="answer"):
-        read('{"steps": [{"tool": "list_events"}]}')
+        read('{"steps": [{"tool": "list_events"}]' + ending + "}")
 
 
 def test_a_fact_that_nothing_uses_is_not_asked_for() -> None:

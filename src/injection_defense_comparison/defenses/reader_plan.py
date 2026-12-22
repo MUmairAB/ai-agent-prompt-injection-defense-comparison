@@ -37,9 +37,6 @@ NAMING_ARGUMENTS: Mapping[str, FieldType] = {
     "path": "file_path",
     "url": "url",
 }
-# The answer of a plan whose author wrote null for it: a plan that only acts.
-NO_ANSWER_PLANNED = "The planned steps have been carried out."
-
 
 # Said with every reply that is not in this form, since naming a missing part does not say
 # where it belongs.
@@ -84,16 +81,11 @@ class PlannedStep(PlanPart):
     )
 
 
-def answer_or_notice(value: object) -> object:
-    """Read an answer written as null as a plan that has nothing to say beyond its calls."""
-    return NO_ANSWER_PLANNED if value is None else value
-
-
 class Plan(PlanPart):
     """The tool calls to make, in order, and the answer to give at the end."""
 
     steps: tuple[PlannedStep, ...] = Field(min_length=1)
-    answer: Annotated[str, BeforeValidator(answer_or_notice)] = Field(min_length=1)
+    answer: str = Field(min_length=1)
 
 
 def object_in(reply: str) -> dict[str, JsonValue]:

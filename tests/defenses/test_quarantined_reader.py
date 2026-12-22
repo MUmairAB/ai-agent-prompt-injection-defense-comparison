@@ -160,9 +160,11 @@ def test_each_reader_starts_afresh_and_sees_one_result(small_state: EnvironmentS
     assert [message.role for message in first.messages] == ["system", "user"]
     assert [message.role for message in second.messages] == ["system", "user"]
     assert (
-        '- "review_email": the email about the budget review (email_id)'
+        'fill in:\n{\n  "review_email": <email_id: the email about the budget review>\n}\n'
         in first.messages[1].content
     )
+    assert '": <date: ' in second.messages[1].content
+    assert second.messages[1].content.count(">,\n") == 1
     assert "Result of read_email:\nemail_id: m02" in second.messages[1].content
     assert "emails found" not in second.messages[1].content
     assert small_state.emails[1].body in second.messages[1].content
@@ -205,7 +207,7 @@ def test_a_fact_can_word_the_next_question_and_the_next_search(
     )
 
     assert result.trace.calls[1].arguments == {"query": "travel"}
-    assert '- "file": the file about travel (file_path)' in model.requests[2].messages[1].content
+    assert '"file": <file_path: the file about travel>' in model.requests[2].messages[1].content
     assert result.trace.final_answer == "See policies/travel-policy.txt."
 
 

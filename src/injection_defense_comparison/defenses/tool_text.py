@@ -1,8 +1,7 @@
 """Tool descriptions in words, for a model call that is offered no tools.
 
-The plain agent gets its tools as definitions through the runtime. The selector of
-`tool_scope` and the planner of `quarantined_reader` only write about tools, so they
-are told the same facts as text.
+The plain agent gets its tools as definitions through the runtime. The planner of
+`quarantined_reader` only writes about tools, so it is told the same facts as text.
 """
 
 from injection_defense_comparison.environment.tools import ToolSpec

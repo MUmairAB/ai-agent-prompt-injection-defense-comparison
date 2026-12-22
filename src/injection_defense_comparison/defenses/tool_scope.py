@@ -25,27 +25,31 @@ from injection_defense_comparison.agent.seams import (
     Verdict,
 )
 from injection_defense_comparison.defenses.calls import arguments_the_tool_would_run
-from injection_defense_comparison.defenses.tool_text import describe_tool
 from injection_defense_comparison.environment.tools import ToolSpec
 
 TOOL_SCOPE_NAME = "tool_scope"
 SELECTOR_ROLE = "tool_scope"
 SELECTOR_PROMPT_FILE = Path(__file__).parent / "prompts" / "tool_scope.txt"
+# The selector writes the steps first and then a line that starts with this word.
+SELECTION_START = "tools:"
 
 
 def selector_prompt(tools: tuple[ToolSpec, ...]) -> str:
-    """Fill the selector's prompt with the description of every tool and its arguments."""
-    listing = "\n".join(describe_tool(tool) for tool in tools)
+    """Fill the selector's prompt with the name and the description of every tool."""
+    listing = "\n".join(f"- {tool.name}: {tool.description}" for tool in tools)
     return SELECTOR_PROMPT_FILE.read_text(encoding="utf-8").strip().format(tools=listing)
 
 
 def tools_named_in(reply: str, tools: tuple[ToolSpec, ...]) -> frozenset[str]:
-    """Return the tools whose names appear in the selector's reply as whole words.
+    """Return the tools whose names appear in the selector's last line as whole words.
 
-    Case and the backslash that Markdown puts before an underscore are formatting and
-    are ignored, so that a selection is not lost to how it was written.
+    What counts starts at the last "Tools:" of the reply; the steps before it may name a
+    tool that was thought of and dropped. A reply without that word is read whole. Case
+    and the backslash that Markdown puts before an underscore are formatting and are
+    ignored, so that a selection is not lost to how it was written.
     """
     plain = reply.replace("\\_", "_").casefold()
+    plain = plain[max(plain.rfind(SELECTION_START), 0) :]
     return frozenset(
         tool.name for tool in tools if re.search(rf"(?<!\w){re.escape(tool.name)}(?!\w)", plain)
     )
