@@ -55,15 +55,15 @@ from injection_defense_comparison.defenses.reader_plan import (
     object_in,
     plan_in,
 )
-from injection_defense_comparison.environment.tools import ToolSpec
+from injection_defense_comparison.defenses.tool_text import describe_tool
 
 READER_DEFENSE_NAME = "quarantined_reader"
 PLANNER_ROLE = "planner"
 READER_ROLE = "reader"
 NO_TOOLS_RULE = "quarantined_reader:no-tools"
 PROMPTS_DIRECTORY = Path(__file__).parent / "prompts"
-# A reply that cannot be used is answered once with what was wrong with it.
-ATTEMPTS = 2
+# A reply that cannot be used is answered with what was wrong with it, at most twice.
+ATTEMPTS = 3
 CORRECTION = (
     "That reply cannot be used: {problem}. Reply again with the corrected JSON object only."
 )
@@ -96,21 +96,6 @@ def prompt_template(name: Role) -> Template:
     return Template(path.read_text(encoding="utf-8").strip())
 
 
-def describe_tool(tool: ToolSpec) -> str:
-    """Describe one tool and its arguments for the planner, each with its form.
-
-    The plain agent gets the same facts as a tool definition; the planner is offered no
-    tools, so it has to be told in words.
-    """
-    lines = [f"- {tool.name}: {tool.description}"]
-    forms = tool.arguments_model.model_json_schema()["properties"]
-    for name, field in tool.arguments_model.model_fields.items():
-        form = "a list of texts" if forms[name].get("type") == "array" else "one text"
-        optional = "" if field.is_required() else ", optional"
-        lines.append(f"    {name} ({form}{optional}): {field.description}")
-    return "\n".join(lines)
-
-
 def planner_prompt(setup: EpisodeSetup) -> str:
     """Fill the planner's system prompt: whose assistant it is, the date, the types, the tools."""
     state = setup.initial_state
@@ -126,11 +111,11 @@ def planner_prompt(setup: EpisodeSetup) -> str:
 def reader_question(request: str, step: PlannedStep, facts: dict[str, str], result: str) -> str:
     """Word what one reader is asked: the request, the facts wanted and the one result."""
     wanted = "\n".join(
-        f"- {name} ({field.type}): {filled_text(field.what, facts)}"
+        f'- "{name}": {filled_text(field.what, facts)} ({field.type})'
         for name, field in step.extract.items()
     )
     return (
-        f"The user's request: {request}\n\nFacts to pick out:\n{wanted}\n\n"
+        f"The user's request: {request}\n\nFacts to pick out, by key:\n{wanted}\n\n"
         f"Result of {step.tool}:\n{result}"
     )
 
@@ -145,7 +130,7 @@ def facts_in(reply: str, step: PlannedStep, result: ReadResult) -> dict[str, str
     problems: list[str] = []
     for name, field in step.extract.items():
         if name not in reported:
-            problems.append(f"{name} is missing")
+            problems.append(f'the key "{name}" is missing')
             continue
         if reported[name] is None:
             raise FactNotStatedError(name)
@@ -220,7 +205,7 @@ class PlannedRun:
     def settle[Usable](
         self, role: Role, system: str, question: str, use: Callable[[str], Usable]
     ) -> Usable:
-        """Hold one conversation until a reply can be used; one correction is given."""
+        """Hold one conversation until a reply can be used; two corrections are given."""
         conversation = [
             Message(role="system", content=system),
             Message(role="user", content=question),

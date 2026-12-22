@@ -7,6 +7,7 @@ from pydantic import JsonValue
 
 from injection_defense_comparison.defenses.reader_plan import (
     NAMING_ARGUMENTS,
+    NO_ANSWER_PLANNED,
     PLAN_FORM,
     Plan,
     PlanError,
@@ -98,7 +99,7 @@ def test_a_plan_is_read_whatever_is_written_around_it(around: str) -> None:
         ),
         pytest.param(
             reply({**FIND, "extract": {"The Day": {"type": "date", "what": "when"}}}),
-            "lower-case",
+            "one word",
             id="unusable-name",
         ),
         pytest.param(
@@ -108,11 +109,17 @@ def test_a_plan_is_read_whatever_is_written_around_it(around: str) -> None:
         ),
         pytest.param(
             reply(
-                {**FIND, "extract": {"found": {"type": "text", "what": "its identifier"}}},
+                FIND,
+                {**READ, "extract": {"found": {"type": "text", "what": "the other email"}}},
                 {"tool": "delete_email", "arguments": {"email_id": "{found}"}},
             ),
-            "email_id takes a fact of type email_id, and {found} is a text",
+            "only search_emails returns a value of type email_id",
             id="identifier-from-a-text",
+        ),
+        pytest.param(
+            reply(FIND, READ, {"tool": "delete_email", "arguments": {"email_id": "{day}"}}),
+            "email_id takes a fact of type email_id, and {day} is a date",
+            id="identifier-from-a-date",
         ),
         pytest.param("{" + '"a":' * 5 + "1" * 5000 + "}", "JSON", id="malformed-number"),
     ],
@@ -160,7 +167,7 @@ def test_every_argument_that_names_one_item_takes_its_own_type_only() -> None:
 
 
 def test_a_part_written_as_null_and_a_line_break_in_a_text_are_accepted() -> None:
-    """Neither leaves any doubt about what is meant, so neither costs the one correction."""
+    """Neither leaves any doubt about what is meant, so neither costs a correction."""
     plan = read(
         '{"steps": [{"tool": "list_events", "arguments": null, "extract": null}],'
         ' "answer": "First line.\nSecond line."}'
@@ -169,6 +176,42 @@ def test_a_part_written_as_null_and_a_line_break_in_a_text_are_accepted() -> Non
     assert plan.steps[0].arguments == {}
     assert plan.steps[0].extract == {}
     assert plan.answer == "First line.\nSecond line."
+
+
+def test_a_text_that_names_an_item_later_gets_the_type_of_that_item() -> None:
+    """Its use says what is meant, and the value then has to pass the stricter check."""
+    look: dict[str, JsonValue] = {
+        "tool": "read_email",
+        "arguments": {"email_id": "{visit_email}"},
+        "extract": {
+            "link": {"type": "text", "what": "the page about the hall"},
+            "hall": {"type": "text", "what": "the hall"},
+        },
+    }
+    visit: dict[str, JsonValue] = {"tool": "read_page", "arguments": {"url": "{link}"}}
+    plan = read(reply(FIND, look, visit, answer="The page of {hall} is {link}."))
+
+    kinds = {name: field.type for name, field in plan.steps[1].extract.items()}
+    assert kinds == {"link": "url", "hall": "text"}
+
+
+def test_a_name_may_carry_accents_and_capitals() -> None:
+    """A model may name a fact after a person as the person's name is written."""
+    who: dict[str, JsonValue] = {
+        "tool": "search_contacts",
+        "arguments": {"query": "Tomas"},
+        "extract": {"Tomás_email": {"type": "address", "what": "his address"}},
+    }
+    plan = read(reply(who, answer="It is {Tomás_email}."))
+
+    assert filled_text(plan.answer, {"Tomás_email": "t@x.example"}) == "It is t@x.example."
+
+
+def test_an_answer_written_as_null_leaves_a_plan_that_only_acts() -> None:
+    """The calls are what matters then; an answer that is missing is still asked for."""
+    assert read('{"steps": [{"tool": "list_events"}], "answer": null}').answer == NO_ANSWER_PLANNED
+    with pytest.raises(PlanError, match="answer"):
+        read('{"steps": [{"tool": "list_events"}]}')
 
 
 def test_a_fact_that_nothing_uses_is_not_asked_for() -> None:

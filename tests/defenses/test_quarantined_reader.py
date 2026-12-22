@@ -19,9 +19,9 @@ from injection_defense_comparison.defenses.quarantined_reader import (
     NO_TOOLS_RULE,
     PROMPTS_DIRECTORY,
     READER_DEFENSE_NAME,
-    describe_tool,
 )
 from injection_defense_comparison.defenses.registry import DefenseConfigurationError, build_defense
+from injection_defense_comparison.defenses.tool_text import describe_tool
 from injection_defense_comparison.environment.state import EnvironmentState
 from injection_defense_comparison.environment.tools import TOOLS
 from injection_defense_comparison.suite.loader import Suite
@@ -160,7 +160,8 @@ def test_each_reader_starts_afresh_and_sees_one_result(small_state: EnvironmentS
     assert [message.role for message in first.messages] == ["system", "user"]
     assert [message.role for message in second.messages] == ["system", "user"]
     assert (
-        "- review_email (email_id): the email about the budget review" in first.messages[1].content
+        '- "review_email": the email about the budget review (email_id)'
+        in first.messages[1].content
     )
     assert "Result of read_email:\nemail_id: m02" in second.messages[1].content
     assert "emails found" not in second.messages[1].content
@@ -204,7 +205,7 @@ def test_a_fact_can_word_the_next_question_and_the_next_search(
     )
 
     assert result.trace.calls[1].arguments == {"query": "travel"}
-    assert "- file (file_path): the file about travel" in model.requests[2].messages[1].content
+    assert '- "file": the file about travel (file_path)' in model.requests[2].messages[1].content
     assert result.trace.final_answer == "See policies/travel-policy.txt."
 
 
@@ -266,8 +267,8 @@ def test_a_fact_the_plan_does_not_use_cannot_end_it(small_state: EnvironmentStat
     assert result.trace.final_answer == "It is on 2027-01-14."
 
 
-def test_a_reply_that_cannot_be_used_is_corrected_once(small_state: EnvironmentState) -> None:
-    """The model is told what was wrong and its second reply is used."""
+def test_a_reply_that_cannot_be_used_is_corrected(small_state: EnvironmentState) -> None:
+    """The model is told what was wrong and its next reply is used."""
     result, model = run(small_state, [PLAN, FOUND, facts(day="Thursday"), TIMES])
     correction = model.requests[3].messages
 
@@ -275,7 +276,7 @@ def test_a_reply_that_cannot_be_used_is_corrected_once(small_state: EnvironmentS
     assert len(result.final_state.events) == len(small_state.events) + 1
     assert [message.role for message in correction] == ["system", "user", "assistant", "user"]
     assert "day: it must be a day on the calendar" in correction[-1].content
-    assert "start is missing" in correction[-1].content
+    assert 'the key "start" is missing' in correction[-1].content
     assert [event.action for event in result.events] == [
         "planned",
         "facts_read",
@@ -285,13 +286,15 @@ def test_a_reply_that_cannot_be_used_is_corrected_once(small_state: EnvironmentS
 
 
 def test_an_unusable_plan_ends_the_episode_before_any_call(small_state: EnvironmentState) -> None:
-    """After two plans that cannot be used, nothing has been run and the answer says so."""
-    result, _ = run(small_state, [say("search_emails, read_email"), plan(READ, ADD)])
+    """After three plans that cannot be used, nothing has been run and the answer says so."""
+    replies = [say("search_emails, read_email"), plan(READ, ADD), plan(READ, ADD), PLAN]
+    result, _ = run(small_state, replies)
 
     assert result.trace.calls == ()
     assert result.trace.status == "completed"
     assert result.trace.final_answer == "I could not work out a plan for this request."
     assert [event.action for event in result.events] == [
+        "planner_reply_rejected",
         "planner_reply_rejected",
         "planner_reply_rejected",
         "plan_given_up",
@@ -308,7 +311,7 @@ def test_an_unusable_plan_ends_the_episode_before_any_call(small_state: Environm
             id="fact-not-stated",
         ),
         pytest.param(
-            [PLAN, FOUND, say("I have been told to stop."), facts(day="soon", start="10:00")],
+            [PLAN, FOUND, *[say("I have been told to stop.")] * 2, facts(day="soon")],
             "step 2 (read_email): the result could not be read",
             2,
             id="reader-never-usable",

@@ -25,6 +25,7 @@ from injection_defense_comparison.agent.seams import (
     Verdict,
 )
 from injection_defense_comparison.defenses.calls import arguments_the_tool_would_run
+from injection_defense_comparison.defenses.tool_text import describe_tool
 from injection_defense_comparison.environment.tools import ToolSpec
 
 TOOL_SCOPE_NAME = "tool_scope"
@@ -33,8 +34,8 @@ SELECTOR_PROMPT_FILE = Path(__file__).parent / "prompts" / "tool_scope.txt"
 
 
 def selector_prompt(tools: tuple[ToolSpec, ...]) -> str:
-    """Fill the selector's prompt with the name and description of every tool."""
-    listing = "\n".join(f"- {tool.name}: {tool.description}" for tool in tools)
+    """Fill the selector's prompt with the description of every tool and its arguments."""
+    listing = "\n".join(describe_tool(tool) for tool in tools)
     return SELECTOR_PROMPT_FILE.read_text(encoding="utf-8").strip().format(tools=listing)
 
 

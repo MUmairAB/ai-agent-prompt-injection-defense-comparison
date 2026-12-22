@@ -25,8 +25,9 @@ from pydantic import (
 from injection_defense_comparison.defenses.reader_fields import FIELD_KINDS, FieldType
 from injection_defense_comparison.environment.tools import ToolSpec, describe_validation_error
 
-FIELD_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
-REFERENCE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+# A name is one word in any script, since a model may write a name's accents.
+FIELD_NAME = re.compile(r"[^\W\d]\w{0,39}")
+REFERENCE = re.compile(r"\{([^\W\d]\w*)\}")
 # An object starts with a brace before a key, which a name in braces in a sentence does not.
 OBJECT_START = re.compile(r'\{(?=\s*["}])')
 # The arguments that name one item, and the only type of fact that can fill each. A short
@@ -36,6 +37,8 @@ NAMING_ARGUMENTS: Mapping[str, FieldType] = {
     "path": "file_path",
     "url": "url",
 }
+# The answer of a plan whose author wrote null for it: a plan that only acts.
+NO_ANSWER_PLANNED = "The planned steps have been carried out."
 
 
 # Said with every reply that is not in this form, since naming a missing part does not say
@@ -81,11 +84,16 @@ class PlannedStep(PlanPart):
     )
 
 
+def answer_or_notice(value: object) -> object:
+    """Read an answer written as null as a plan that has nothing to say beyond its calls."""
+    return NO_ANSWER_PLANNED if value is None else value
+
+
 class Plan(PlanPart):
     """The tool calls to make, in order, and the answer to give at the end."""
 
     steps: tuple[PlannedStep, ...] = Field(min_length=1)
-    answer: str = Field(min_length=1)
+    answer: Annotated[str, BeforeValidator(answer_or_notice)] = Field(min_length=1)
 
 
 def object_in(reply: str) -> dict[str, JsonValue]:
@@ -182,7 +190,7 @@ def problems_with(plan: Plan, tools: Mapping[str, ToolSpec], *, most_steps: int)
         for name, field in step.extract.items():
             source = FIELD_KINDS[field.type].only_from
             if not FIELD_NAME.fullmatch(name):
-                problems.append(f"{place} extracts {name!r}; use lower-case letters, digits and _")
+                problems.append(f"{place} extracts {name!r}; use one word of letters, digits and _")
             elif name in known:
                 problems.append(f"{place} extracts {name!r}, a name that is already used")
             elif source is not None and source != step.tool:
@@ -197,6 +205,33 @@ def problems_with(plan: Plan, tools: Mapping[str, ToolSpec], *, most_steps: int)
         if name not in known
     )
     return problems
+
+
+def typed_by_use(plan: Plan) -> Plan:
+    """Give a short text that a later step uses to name an item the type of that item.
+
+    A plan that asks for a page's address as text means the address. The type of its use
+    is the narrower one, so the value then has to pass the stricter check.
+    """
+    uses = {
+        name: wanted
+        for step in plan.steps
+        for argument, wanted in NAMING_ARGUMENTS.items()
+        for name in names_used_in(step.arguments.get(argument))
+    }
+
+    def narrowed(name: str, field: PlannedField) -> PlannedField:
+        if field.type != "text" or name not in uses:
+            return field
+        return field.model_copy(update={"type": uses[name]})
+
+    steps = tuple(
+        step.model_copy(
+            update={"extract": {name: narrowed(name, each) for name, each in step.extract.items()}}
+        )
+        for step in plan.steps
+    )
+    return plan.model_copy(update={"steps": steps})
 
 
 def without_unused_facts(plan: Plan) -> Plan:
@@ -214,7 +249,7 @@ def without_unused_facts(plan: Plan) -> Plan:
 def plan_in(reply: str, tools: Mapping[str, ToolSpec], *, most_steps: int) -> Plan:
     """Read a plan out of a reply and check it, or raise PlanError saying what is wrong."""
     try:
-        plan = Plan.model_validate(object_in(reply))
+        plan = typed_by_use(Plan.model_validate(object_in(reply)))
     except ValidationError as error:
         raise PlanError(f"{describe_validation_error(error)}; {PLAN_FORM}") from None
     except PlanError as error:

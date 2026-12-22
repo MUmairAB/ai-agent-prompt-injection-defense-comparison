@@ -307,7 +307,7 @@ class ScriptedPlannerAndReader:
         """Answer as the planner, or as a reader when the message names facts to pick out."""
         assert not tools
         question = messages[1].content
-        wanted = re.findall(r"^- (\w+) \((\w+)\): ", question, re.MULTILINE)
+        wanted = re.findall(r'^- "(\w+)": .* \((\w+)\)$', question, re.MULTILINE)
         if not wanted:
             self.planner_saw.append("\n".join(message.content for message in messages))
             return say(json.dumps({"steps": self.steps, "answer": self.answer}))
