@@ -202,14 +202,17 @@ def problems_with(plan: Plan, tools: Mapping[str, ToolSpec], *, most_steps: int)
 def typed_by_use(plan: Plan) -> Plan:
     """Give a short text that a later step uses to name an item the type of that item.
 
-    A plan that asks for a page's address as text means the address. The type of its use
-    is the narrower one, so the value then has to pass the stricter check.
+    A plan that asks for a page's address as text and then opens it means the address, and
+    the value then has to pass the check of an address. A text that is only part of an
+    argument, as in `https://hall.example/{room}`, is no address, so it stays a text and
+    the plan is returned for correction.
     """
     uses = {
-        name: wanted
+        whole.group(1): wanted
         for step in plan.steps
         for argument, wanted in NAMING_ARGUMENTS.items()
-        for name in names_used_in(step.arguments.get(argument))
+        if isinstance(value := step.arguments.get(argument), str)
+        and (whole := REFERENCE.fullmatch(value))
     }
 
     def narrowed(name: str, field: PlannedField) -> PlannedField:

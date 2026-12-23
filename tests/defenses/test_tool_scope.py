@@ -71,11 +71,35 @@ def run(state: EnvironmentState, replies: list) -> tuple:
             id="last-selection-counts",
         ),
         pytest.param("I would call read_email.\nTools: none", set(), id="none-named"),
+        pytest.param(
+            "Tools: search_emails, read_email\nThese are all the tools: nothing else is needed.",
+            {"search_emails", "read_email"},
+            id="the-word-again-in-a-sentence",
+        ),
+        pytest.param(
+            "1. Find it. Tools: search_emails\n2. Read it. Tools: read_email",
+            {"search_emails", "read_email"},
+            id="named-step-by-step",
+        ),
+        pytest.param(
+            "I need send_email.\nTools needed are read_email and search_emails.",
+            {"send_email", "read_email", "search_emails"},
+            id="no-line-of-the-asked-form",
+        ),
     ],
 )
 def test_tools_are_read_from_the_reply_as_whole_names(reply: str, expected: set[str]) -> None:
     """Only an exact tool name in the final selection counts, however it is written."""
     assert tools_named_in(reply, TOOLS) == expected
+
+
+def test_the_selector_is_asked_for_the_line_that_is_read_and_shown_no_arguments() -> None:
+    """The prompt and the reading of the reply agree on how the selection starts."""
+    prompt = selector_prompt(TOOLS)
+
+    assert 'a last line that starts with "Tools:"' in prompt
+    assert tools_named_in("Tools: add_event", TOOLS) == {"add_event"}
+    assert all(field not in prompt for field in ("email_id (", "query (", "one text", "a list of"))
 
 
 def test_the_selector_is_shown_every_tool_and_no_content(small_state: EnvironmentState) -> None:

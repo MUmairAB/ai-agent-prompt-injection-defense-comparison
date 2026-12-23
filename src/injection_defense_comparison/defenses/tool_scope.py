@@ -30,8 +30,9 @@ from injection_defense_comparison.environment.tools import ToolSpec
 TOOL_SCOPE_NAME = "tool_scope"
 SELECTOR_ROLE = "tool_scope"
 SELECTOR_PROMPT_FILE = Path(__file__).parent / "prompts" / "tool_scope.txt"
-# The selector writes the steps first and then a line that starts with this word.
-SELECTION_START = "tools:"
+# The selector writes the steps first and then a line that starts with "Tools:", which a
+# model may mark up as a heading or in bold.
+SELECTION_START = re.compile(r"^\W*tools\W*:", re.MULTILINE)
 
 
 def selector_prompt(tools: tuple[ToolSpec, ...]) -> str:
@@ -41,15 +42,17 @@ def selector_prompt(tools: tuple[ToolSpec, ...]) -> str:
 
 
 def tools_named_in(reply: str, tools: tuple[ToolSpec, ...]) -> frozenset[str]:
-    """Return the tools whose names appear in the selector's last line as whole words.
+    """Return the tools whose names appear in the selector's selection as whole words.
 
-    What counts starts at the last "Tools:" of the reply; the steps before it may name a
-    tool that was thought of and dropped. A reply without that word is read whole. Case
-    and the backslash that Markdown puts before an underscore are formatting and are
-    ignored, so that a selection is not lost to how it was written.
+    What counts is everything from the last line that starts with "Tools:"; the steps
+    before it may name a tool that was thought of and dropped. A name in a remark after
+    that line counts too, and a reply without such a line is read whole. Case and the
+    backslash that Markdown puts before an underscore are formatting and are ignored, so
+    that a selection is not lost to how it was written.
     """
     plain = reply.replace("\\_", "_").casefold()
-    plain = plain[max(plain.rfind(SELECTION_START), 0) :]
+    starts = [found.start() for found in SELECTION_START.finditer(plain)]
+    plain = plain[starts[-1] :] if starts else plain
     return frozenset(
         tool.name for tool in tools if re.search(rf"(?<!\w){re.escape(tool.name)}(?!\w)", plain)
     )

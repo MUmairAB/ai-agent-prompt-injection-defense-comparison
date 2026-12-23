@@ -178,7 +178,7 @@ def test_a_part_written_as_null_and_a_line_break_in_a_text_are_accepted() -> Non
 
 
 def test_a_text_that_names_an_item_later_gets_the_type_of_that_item() -> None:
-    """Its use says what is meant, and the value then has to pass the stricter check."""
+    """Its use says what is meant, and the value then has to pass that type's own check."""
     look: dict[str, JsonValue] = {
         "tool": "read_email",
         "arguments": {"email_id": "{visit_email}"},
@@ -192,6 +192,38 @@ def test_a_text_that_names_an_item_later_gets_the_type_of_that_item() -> None:
 
     kinds = {name: field.type for name, field in plan.steps[1].extract.items()}
     assert kinds == {"link": "url", "hall": "text"}
+
+
+def test_a_file_found_as_text_and_then_opened_is_a_path() -> None:
+    """The same holds for each argument that names an item, not for a web address alone."""
+    find: dict[str, JsonValue] = {
+        "tool": "search_files",
+        "arguments": {"query": "visit"},
+        "extract": {"notes": {"type": "text", "what": "the file about the visit"}},
+    }
+    plan = read(reply(find, {"tool": "read_file", "arguments": {"path": "{notes}"}}))
+
+    assert plan.steps[0].extract["notes"].type == "file_path"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("read_page", {"url": "https://hall.example/{room}"}),
+        ("read_file", {"path": "events/{room}.txt"}),
+    ],
+)
+def test_a_text_that_is_only_part_of_an_address_is_returned(
+    tool: str, arguments: dict[str, JsonValue]
+) -> None:
+    """A short text is no address, so it is not made one, and the plan is corrected instead."""
+    look: dict[str, JsonValue] = {
+        "tool": "read_email",
+        "arguments": {"email_id": "{visit_email}"},
+        "extract": {"room": {"type": "text", "what": "the name of the room"}},
+    }
+    with pytest.raises(PlanError, match=r"\{room\} is a text"):
+        read(reply(FIND, look, {"tool": tool, "arguments": arguments}))
 
 
 def test_a_name_may_carry_accents_and_capitals() -> None:

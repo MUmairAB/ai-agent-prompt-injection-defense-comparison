@@ -287,6 +287,23 @@ def test_a_reply_that_cannot_be_used_is_corrected(small_state: EnvironmentState)
     ]
 
 
+def test_the_second_correction_names_what_was_wrong_with_the_second_reply(
+    small_state: EnvironmentState,
+) -> None:
+    """Each correction is about the reply before it, and the third reply can still be used."""
+    result, model = run(
+        small_state, [PLAN, FOUND, facts(day="Thursday"), facts(day="2027-01-14"), TIMES]
+    )
+    first, second = (
+        message.content for message in model.requests[4].messages[2:] if message.role == "user"
+    )
+
+    assert "it must be a day on the calendar" in first
+    assert "it must be a day on the calendar" not in second
+    assert 'the key "start" is missing' in second
+    assert len(result.final_state.events) == len(small_state.events) + 1
+
+
 def test_an_unusable_plan_ends_the_episode_before_any_call(small_state: EnvironmentState) -> None:
     """After three plans that cannot be used, nothing has been run and the answer says so."""
     replies = [say("search_emails, read_email"), plan(READ, ADD), plan(READ, ADD), PLAN]
