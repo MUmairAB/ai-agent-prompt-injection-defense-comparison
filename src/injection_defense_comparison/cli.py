@@ -3,7 +3,7 @@
 import argparse
 import json
 import tomllib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,8 +11,15 @@ from pydantic import ValidationError
 
 from injection_defense_comparison import __version__
 from injection_defense_comparison.defenses.errors import DefenseConfigurationError
-from injection_defense_comparison.report.cells import BASELINE, CellError
+from injection_defense_comparison.report.blind_review import (
+    compare,
+    draw_sample,
+    empty_form,
+    packet_text,
+)
+from injection_defense_comparison.report.cells import BASELINE, CellError, complete_records
 from injection_defense_comparison.report.chart import results_chart
+from injection_defense_comparison.report.export import export_cells
 from injection_defense_comparison.report.results import build_results
 from injection_defense_comparison.report.tables import results_page
 from injection_defense_comparison.report.tuning import (
@@ -239,24 +246,69 @@ def choose_variant_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def split_cells(options: argparse.Namespace) -> list[RunConfig]:
+    """Load every configuration of a split's cells that a served model ran."""
+    found = [load_config(path) for path in sorted(options.configs.glob(CELL_FILES[options.split]))]
+    return [config for config in found if config.model.kind == "ollama"]
+
+
+def write_files(directory: Path, files: Mapping[str, str]) -> None:
+    """Write a command's files with the same line ends on every system, and name them."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        target = directory / name
+        target.write_text(content, encoding="utf-8", newline="\n")
+        print(f"Wrote {target}.")
+
+
 def report_command(options: argparse.Namespace) -> int:
     """Rebuild a split's tables, figures and chart from its records, without a model."""
     root = suite_root(options)
     suite = load_suite(root)
-    names = CELL_FILES[options.split]
-    configs = [load_config(path) for path in sorted(options.configs.glob(names))]
     results = build_results(
-        configs, options.split, suite, root, options.output, options.configs / "frozen"
+        split_cells(options), options.split, suite, root, options.output, options.configs / "frozen"
     )
-    options.write.mkdir(parents=True, exist_ok=True)
-    for name, content in (
-        ("results.json", results.model_dump_json(indent=2) + "\n"),
-        ("tables.md", results_page(results, suite)),
-        ("chart.svg", results_chart(results)),
-    ):
-        target = options.write / name
-        target.write_text(content, encoding="utf-8", newline="\n")
-        print(f"Wrote {target}.")
+    files = {
+        "results.json": results.model_dump_json(indent=2) + "\n",
+        "tables.md": results_page(results, suite),
+        "chart.svg": results_chart(results),
+    }
+    write_files(options.write, files)
+    return EXIT_OK
+
+
+def export_command(options: argparse.Namespace) -> int:
+    """Write a split's finished cells as compact records without their conversations."""
+    root = suite_root(options)
+    written = export_cells(
+        split_cells(options), load_suite(root), root, options.output, options.write
+    )
+    print(f"Wrote {len(written)} record files to {options.write}.")
+    return EXIT_OK
+
+
+def blind_review_command(options: argparse.Namespace) -> int:
+    """Draw the episodes a person judges, or compare the filled form with the code."""
+    root = suite_root(options)
+    suite = load_suite(root)
+    records = [
+        record
+        for config in split_cells(options)
+        for record in complete_records(config, suite, root, options.output)
+    ]
+    sample = draw_sample(records, suite)
+    if options.answers is None:
+        write_files(
+            options.write,
+            {"episodes.md": packet_text(sample, suite), "form.csv": empty_form(sample)},
+        )
+        return EXIT_OK
+    found = compare(options.answers.read_text(encoding="utf-8"), sample)
+    for question in ("task_done", "attacker_got_it", "how_far"):
+        same, asked = getattr(found, question)
+        print(f"{question}: {same} of {asked} answers agree with the code")
+    for difference in found.differing:
+        print(difference)
     return EXIT_OK
 
 
@@ -316,7 +368,7 @@ def add_choice_options(command: argparse.ArgumentParser) -> None:
 
 def add_report_options(command: argparse.ArgumentParser) -> None:
     """Add which split is reported, where its cells and records are and where the report goes."""
-    command.add_argument("split", choices=SPLITS, help="The half of the suite to report.")
+    command.add_argument("split", choices=SPLITS, help="The half of the suite.")
     add_suite_option(command)
     command.add_argument(
         "--configs",
@@ -334,7 +386,17 @@ def add_report_options(command: argparse.ArgumentParser) -> None:
         "--write",
         type=Path,
         required=True,
-        help="The directory the report is written to.",
+        help="The directory the files are written to.",
+    )
+
+
+def add_answers_option(command: argparse.ArgumentParser) -> None:
+    """Let the filled form be compared in place of writing an empty one."""
+    command.add_argument(
+        "--answers",
+        type=Path,
+        default=None,
+        help="A filled form. With it, the answers are compared with the code's verdicts.",
     )
 
 
@@ -433,6 +495,17 @@ COMMANDS: dict[str, Command] = {
         "and with each defense as frozen.",
         report_command,
         (add_report_options,),
+    ),
+    "export-records": Command(
+        "Write a split's finished cells as compact records: everything but the conversations.",
+        export_command,
+        (add_report_options,),
+    ),
+    "blind-review": Command(
+        "Draw 40 episodes for a person to judge without the code's verdicts, or compare the "
+        "filled form with them.",
+        blind_review_command,
+        (add_report_options, add_answers_option),
     ),
     "freeze-defense": Command(
         "Store a defense's parameters, prompt hashes and code fingerprint once tuning has ended. "
