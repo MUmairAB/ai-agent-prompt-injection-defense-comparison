@@ -121,16 +121,23 @@ def read_freeze(defense: str, directory: Path) -> FreezeRecord:
 
 
 def refuse_unfrozen(config: RunConfig, directory: Path) -> None:
-    """Refuse a held-out run unless every measured defense is frozen as it is now.
+    """Refuse a held-out or adaptive run unless every measured defense is frozen as it is now.
 
-    It applies to every served model, with or without a defense, and to a stand-in with
-    a measured defense. A stand-in with no defense shows nothing that could steer one,
-    and the tests use it on both halves.
+    An attack is adapted to a defense that has stopped changing, so the rounds on
+    development tasks need the freeze too, and the attacks have to name the frozen code.
+    The rule applies to every served model, with or without a defense, and to a stand-in
+    with a measured defense. A stand-in with no defense shows nothing that could steer
+    one, and the tests use it on both halves.
     """
     measured = config.defense.name in MEASURED_DEFENSES
-    if config.split != HELD_OUT or not (measured or config.model.kind == "ollama"):
+    covered = config.split == HELD_OUT or config.adaptive is not None
+    if not covered or not (measured or config.model.kind == "ollama"):
         return
     code = frozen_code()
+    if config.adaptive is not None and config.adaptive.written_against != code:
+        raise RunRefusedError(
+            f"The attacks on {config.adaptive.defense!r} were written against other code."
+        )
     for defense in MEASURED_DEFENSES:
         record = read_freeze(defense, directory)
         if record.code != code:

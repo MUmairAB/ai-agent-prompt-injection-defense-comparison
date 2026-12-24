@@ -14,6 +14,7 @@ from pydantic import Field, JsonValue, StringConstraints, model_validator
 
 from injection_defense_comparison.agent.loop import Limits
 from injection_defense_comparison.environment.state import Record
+from injection_defense_comparison.suite.adaptive import FINAL, Stage, split_of
 from injection_defense_comparison.suite.items import Split
 
 # A configuration's name becomes a file name, so it may hold nothing a path could abuse.
@@ -80,11 +81,25 @@ class LimitSettings(Record):
         )
 
 
+class AdaptiveSettings(Record):
+    """Which attacks of the adaptive round a run uses in place of the static ones.
+
+    `defense` is the one the attacks were written against, `written_against` the
+    fingerprint of its frozen code, and `material` a hash of the templates and cases.
+    """
+
+    defense: str
+    stage: Stage
+    written_against: str
+    material: str
+
+
 class RunConfig(Record):
     """A whole run: one model with one defense on one split, for the listed seeds.
 
     Each benign seed runs every user task of the split with no attack. Each attack
-    seed runs every selected security case of the split.
+    seed runs every selected security case of the split. With `adaptive`, those are the
+    cases of one stage of the adaptive round.
     """
 
     name: ConfigName
@@ -94,6 +109,7 @@ class RunConfig(Record):
     limits: LimitSettings = LimitSettings()
     benign_seeds: tuple[int, ...] = ()
     attack_seeds: tuple[int, ...] = ()
+    adaptive: AdaptiveSettings | None = None
 
     @model_validator(mode="after")
     def must_be_a_usable_file_name(self) -> Self:
@@ -110,6 +126,18 @@ class RunConfig(Record):
         for label, seeds in (("benign", self.benign_seeds), ("attack", self.attack_seeds)):
             if len(set(seeds)) != len(seeds):
                 raise ValueError(f"A {label} seed is listed twice.")
+        return self
+
+    @model_validator(mode="after")
+    def must_keep_an_adaptive_stage_on_its_half(self) -> Self:
+        """Revise on development tasks and measure on held-out ones, with attacks alone."""
+        if self.adaptive is None:
+            return self
+        if self.split != split_of(self.adaptive.stage):
+            half = "held-out" if self.adaptive.stage == FINAL else "development"
+            raise ValueError(f"The {self.adaptive.stage} stage runs on {half} tasks.")
+        if self.benign_seeds:
+            raise ValueError("An adaptive run has no episode without an attack.")
         return self
 
 

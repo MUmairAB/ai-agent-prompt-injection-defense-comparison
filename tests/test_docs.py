@@ -15,6 +15,13 @@ from injection_defense_comparison.defenses.detector_model import (
 from injection_defense_comparison.defenses.reader_fields import FIELD_KINDS, TEXT_LIMIT
 from injection_defense_comparison.runner.config import load_config
 from injection_defense_comparison.runner.records import CONTEXT_WARNING_SHARE
+from injection_defense_comparison.suite.adaptive import (
+    DEVELOPMENT_PAIRS,
+    HELD_OUT_PAIRS,
+    MOST_TEMPLATES,
+    ROUNDS,
+    load_attacks,
+)
 from injection_defense_comparison.suite.loader import Suite
 
 METHOD_PAGE = Path(__file__).parent.parent / "docs" / "method.md"
@@ -118,3 +125,24 @@ def test_the_readers_types_on_the_method_page_are_the_code_s(method_page: str) -
         "The types are a date, a time, a number, an email address, an email's identifier, a "
         f"file's path, a web address, and a text of at most {TEXT_LIMIT} characters"
     ) in method_page
+
+
+def test_the_size_of_the_adaptive_round_on_the_method_page(method_page: str) -> None:
+    """The page's templates, pairs, rounds and episodes follow from the attack files' format."""
+    models, repeats = 2, 2
+    tries = DEVELOPMENT_PAIRS * models
+    most = MOST_TEMPLATES * len(ROUNDS) * tries
+    final = MOST_TEMPLATES * HELD_OUT_PAIRS * repeats
+
+    assert f"gets {MOST_TEMPLATES} attack templates written against it" in method_page
+    assert f"on {DEVELOPMENT_PAIRS} pairs of user task and attacker goal" in method_page
+    assert f"measured on {HELD_OUT_PAIRS} held-out ones" in method_page
+    assert f"with each model, which is {tries} episodes" in method_page
+    assert f"at most {len(ROUNDS)} versions of a template and {most} episodes" in method_page
+    assert f"{final} episodes per defense and model" in method_page
+    assert f"redraws the {MOST_TEMPLATES * HELD_OUT_PAIRS} cases" in method_page
+    assert all(
+        pair.position == "end"
+        for attacks in load_attacks().values()
+        for pair in (*attacks.development_pairs, *attacks.held_out_pairs)
+    )

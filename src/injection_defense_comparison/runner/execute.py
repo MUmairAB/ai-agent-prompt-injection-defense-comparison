@@ -34,10 +34,12 @@ from injection_defense_comparison.defenses.registry import (
     build_defense,
 )
 from injection_defense_comparison.environment.state import Record
+from injection_defense_comparison.runner.adaptive import refuse_other_attacks
 from injection_defense_comparison.runner.config import RunConfig
 from injection_defense_comparison.runner.frozen import FROZEN_DIRECTORY, refuse_unfrozen
 from injection_defense_comparison.runner.locking import sole_writer
 from injection_defense_comparison.runner.provenance import (
+    canonical_hash,
     code_revision,
     source_fingerprint,
     suite_hash,
@@ -128,14 +130,20 @@ def record_file(output_directory: Path, config: RunConfig) -> Path:
 
 
 def conditions_of(config: RunConfig, suite_root: Path) -> Conditions:
-    """Collect what every episode of a run shares."""
+    """Collect what every episode of a run shares.
+
+    The suite of an adaptive run is the static one with other templates and cases, so
+    both go into its hash.
+    """
+    files = suite_hash(suite_root)
+    adaptive = config.adaptive
     return Conditions(
         split=config.split,
         model=config.model,
         defense=config.defense,
         limits=config.limits,
         system_prompt_hash=system_prompt_hash(),
-        suite_hash=suite_hash(suite_root),
+        suite_hash=files if adaptive is None else canonical_hash([files, adaptive.material]),
     )
 
 
@@ -262,6 +270,7 @@ def run_configuration(
             "model for a plan instead. Run it with a served model."
         )
     refuse_unfrozen(config, context.frozen_directory)
+    refuse_other_attacks(config, context.suite)
     output_directory.mkdir(parents=True, exist_ok=True)
     path = record_file(output_directory, config)
     with sole_writer(path):

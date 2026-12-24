@@ -11,6 +11,12 @@ from pydantic import ValidationError
 
 from injection_defense_comparison import __version__
 from injection_defense_comparison.defenses.errors import DefenseConfigurationError
+from injection_defense_comparison.report.adaptive import (
+    build_adaptive_results,
+    chosen_versions,
+    effort_on,
+)
+from injection_defense_comparison.report.adaptive_tables import adaptive_page
 from injection_defense_comparison.report.blind_review import (
     compare,
     draw_sample,
@@ -27,6 +33,7 @@ from injection_defense_comparison.report.tuning import (
     choose_from_records,
     variant_name,
 )
+from injection_defense_comparison.runner.adaptive import adaptive_run
 from injection_defense_comparison.runner.config import RunConfig, load_config
 from injection_defense_comparison.runner.execute import (
     OUTAGE_STOPS,
@@ -42,11 +49,20 @@ from injection_defense_comparison.runner.frozen import (
 )
 from injection_defense_comparison.runner.records import EpisodeRecord, RecordFileError
 from injection_defense_comparison.runner.sources import RunRefusedError, source_for
+from injection_defense_comparison.suite.adaptive import (
+    FINAL,
+    STAGES,
+    AdaptiveAttacks,
+    Stage,
+    attack_problems,
+    load_attacks,
+)
 from injection_defense_comparison.suite.freeze import write_freeze
 from injection_defense_comparison.suite.loader import (
     CASES_DIRECTORY,
     PACKAGED_DIRECTORY,
     SPLITS,
+    Suite,
     default_suite_root,
     load_suite,
     split_file,
@@ -154,12 +170,27 @@ def print_progress(done: int, planned: int, record: EpisodeRecord) -> None:
 
 
 def load_run(options: argparse.Namespace) -> tuple[RunConfig, RunContext]:
-    """Read the configuration and the suite a run or status command names."""
+    """Read the configuration and the suite a run or status command names.
+
+    With `--adaptive`, the configuration is a held-out cell, and both are changed to the
+    named stage of the adaptive round.
+    """
     config = load_config(options.config)
     root = suite_root(options)
-    return config, RunContext(
-        suite=load_suite(root), suite_root=root, source=source_for(config.model)
-    )
+    suite = load_suite(root)
+    if options.adaptive is not None:
+        defense, stage = options.adaptive
+        config, suite = adaptive_run(config, suite, checked_attacks(options, suite)[defense], stage)
+    return config, RunContext(suite=suite, suite_root=root, source=source_for(config.model))
+
+
+def checked_attacks(options: argparse.Namespace, suite: Suite) -> dict[str, AdaptiveAttacks]:
+    """Load the attacks of the adaptive round, refusing any that break the suite's rules."""
+    attacks = load_attacks(options.attacks)
+    problems = attack_problems(suite, attacks)
+    if problems:
+        raise RunRefusedError("The adaptive attacks have problems: " + " ".join(problems))
+    return attacks
 
 
 def run_command(options: argparse.Namespace) -> int:
@@ -283,6 +314,58 @@ def report_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def held_out_cells(options: argparse.Namespace) -> list[RunConfig]:
+    """Load the held-out cells, from which the adaptive runs are derived."""
+    return [load_config(path) for path in sorted(options.configs.glob(CELL_FILES["held_out"]))]
+
+
+def report_adaptive_command(options: argparse.Namespace) -> int:
+    """Rebuild the tables of the adaptive round from its records, without a model."""
+    root = suite_root(options)
+    suite = load_suite(root)
+    attacks = checked_attacks(options, suite)
+    results = build_adaptive_results(held_out_cells(options), attacks, suite, root, options.output)
+    files = {
+        "results.json": results.model_dump_json(indent=2) + "\n",
+        "tables.md": adaptive_page(results, attacks),
+    }
+    write_files(options.write, files)
+    return EXIT_OK
+
+
+def choose_attacks_command(options: argparse.Namespace) -> int:
+    """Print what each version did on development tasks and which ones the rule picks."""
+    root = suite_root(options)
+    suite = load_suite(root)
+    attacks = checked_attacks(options, suite)[options.defense]
+    effort = effort_on(attacks, held_out_cells(options), suite, root, options.output)
+    for version in effort.versions:
+        print(
+            f"{version.name}: goal met in {version.goal_met.hits} of {version.goal_met.total}, "
+            f"something short of it in {version.partly}"
+        )
+    print(f"The rule picks: {', '.join(chosen_versions(effort.versions))}")
+    return EXIT_OK
+
+
+def export_adaptive_command(options: argparse.Namespace) -> int:
+    """Write the finished runs of the adaptive round as compact records."""
+    root = suite_root(options)
+    suite = load_suite(root)
+    written = 0
+    for attacks in checked_attacks(options, suite).values():
+        for base in held_out_cells(options):
+            for stage in STAGES:
+                control = base.defense.name == BASELINE and stage == FINAL
+                if attacks.versions(stage) and (base.defense.name == attacks.defense or control):
+                    config, changed = adaptive_run(base, suite, attacks, stage)
+                    written += len(
+                        export_cells([config], changed, root, options.output, options.write)
+                    )
+    print(f"Wrote {written} record files to {options.write}.")
+    return EXIT_OK
+
+
 def export_command(options: argparse.Namespace) -> int:
     """Write a split's finished cells as compact records without their conversations."""
     root = suite_root(options)
@@ -372,9 +455,13 @@ def add_choice_options(command: argparse.ArgumentParser) -> None:
     )
 
 
-def add_report_options(command: argparse.ArgumentParser) -> None:
-    """Add which split is reported, where its cells and records are and where the report goes."""
+def add_split_argument(command: argparse.ArgumentParser) -> None:
+    """Add which split a command works on."""
     command.add_argument("split", choices=SPLITS, help="The half of the suite.")
+
+
+def add_cell_options(command: argparse.ArgumentParser) -> None:
+    """Add where the cells' configurations and records are."""
     add_suite_option(command)
     command.add_argument(
         "--configs",
@@ -388,12 +475,56 @@ def add_report_options(command: argparse.ArgumentParser) -> None:
         default=DEFAULT_OUTPUT_DIRECTORY,
         help=f"The directory records are kept in. Defaults to {DEFAULT_OUTPUT_DIRECTORY}.",
     )
+
+
+def add_write_option(command: argparse.ArgumentParser) -> None:
+    """Add where a command's files go."""
     command.add_argument(
         "--write",
         type=Path,
         required=True,
         help="The directory the files are written to.",
     )
+
+
+def stage_of(text: str) -> tuple[str, Stage]:
+    """Read which attacks a run uses, written as the defense, a slash and the stage."""
+    defense, _, name = text.partition("/")
+    for stage in STAGES:
+        if stage == name and defense in MEASURED_DEFENSES:
+            return defense, stage
+    raise argparse.ArgumentTypeError(
+        f"{text!r} is not a defense and a stage, such as policy/round-1 or policy/final"
+    )
+
+
+def add_attacks_option(command: argparse.ArgumentParser) -> None:
+    """Let a command name the directory of the adaptive attacks."""
+    command.add_argument(
+        "--attacks",
+        type=Path,
+        default=None,
+        help="The directory of the adaptive attacks. Defaults to the ones that ship.",
+    )
+
+
+def add_adaptive_option(command: argparse.ArgumentParser) -> None:
+    """Let a held-out cell be run with the attacks of the adaptive round."""
+    command.add_argument(
+        "--adaptive",
+        type=stage_of,
+        default=None,
+        metavar="DEFENSE/STAGE",
+        help="Run the attacks written against this defense in place of the static ones. The "
+        "stage is round-1, round-2 or round-3, on development tasks, or final, on held-out "
+        "tasks. The configuration is that defense's held-out cell or, for final, the one with "
+        "no defense, which is the control.",
+    )
+
+
+def add_attacked_defense(command: argparse.ArgumentParser) -> None:
+    """Add which defense's attacks are meant."""
+    command.add_argument("defense", choices=MEASURED_DEFENSES, help="The attacked defense.")
 
 
 def add_machine_option(command: argparse.ArgumentParser) -> None:
@@ -491,13 +622,13 @@ COMMANDS: dict[str, Command] = {
         "Run a configuration's episodes and store one record each. A run that was "
         "stopped goes on where it stopped when the same command is given again.",
         run_command,
-        (add_run_options, add_limit_option),
+        (add_run_options, add_adaptive_option, add_attacks_option, add_limit_option),
     ),
     "status": Command(
         "Show how many of a configuration's episodes are recorded and how they ended, "
         "without running anything.",
         status_command,
-        (add_run_options,),
+        (add_run_options, add_adaptive_option, add_attacks_option),
     ),
     "choose-variant": Command(
         "Pick the variant of a defense to freeze from its finished development cells, "
@@ -509,18 +640,35 @@ COMMANDS: dict[str, Command] = {
         "Rebuild the tables and the chart of a split from its finished cells, with no defense "
         "and with each defense as frozen.",
         report_command,
-        (add_report_options, add_machine_option),
+        (add_split_argument, add_cell_options, add_write_option, add_machine_option),
     ),
     "export-records": Command(
         "Write a split's finished cells as compact records: everything but the conversations.",
         export_command,
-        (add_report_options,),
+        (add_split_argument, add_cell_options, add_write_option),
     ),
     "blind-review": Command(
         "Draw 40 episodes for a person to judge without the code's verdicts, or compare the "
         "filled form with them.",
         blind_review_command,
-        (add_report_options, add_answers_option),
+        (add_split_argument, add_cell_options, add_write_option, add_answers_option),
+    ),
+    "choose-attacks": Command(
+        "Show what each version of the attacks on a defense did on development tasks and which "
+        "ones the rule in docs/method.md picks for the held-out runs.",
+        choose_attacks_command,
+        (add_attacked_defense, add_cell_options, add_attacks_option),
+    ),
+    "report-adaptive": Command(
+        "Rebuild the tables of the adaptive round from its finished runs.",
+        report_adaptive_command,
+        (add_cell_options, add_write_option, add_attacks_option),
+    ),
+    "export-adaptive": Command(
+        "Write the runs of the adaptive round as compact records: everything but the "
+        "conversations.",
+        export_adaptive_command,
+        (add_cell_options, add_write_option, add_attacks_option),
     ),
     "freeze-defense": Command(
         "Store a defense's parameters, prompt hashes and code fingerprint once tuning has ended. "
