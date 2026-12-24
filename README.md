@@ -6,7 +6,7 @@ It is designed to run on one machine. The mailbox, calendar, files and web pages
 
 ## Status
 
-Under construction. No results have been measured yet: the defenses have been tried with a model only on development tasks without an attack, and no held-out case has been run with one, so this page gives no figures for any model and makes no claim about any defense. The findings will be written here when the measurements exist. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
+Under construction. The defenses have been tuned on the development half of the suite and frozen; the counts of those runs, and how close the choices were, are in [`docs/development-results.md`](docs/development-results.md). They are not the result. No held-out case has been run with a model yet, so this page makes no claim about any defense. The findings will be written here when that measurement exists. What will be measured, and the rules that will decide each result, are already fixed in [`docs/method.md`](docs/method.md).
 
 What exists so far:
 
@@ -32,7 +32,7 @@ All five defenses are built:
 - `detector`: a separate classifier scores every untrusted text before the agent's model sees it, and a flagged text is withheld. A variant also refuses every later tool call of the episode. Setting it up is described below.
 - `quarantined_reader`: one model call writes the whole plan from the request alone, ordinary code carries it out, and separate model calls with no tools pick typed facts out of what is read. The planning model never sees untrusted text.
 
-They have been run on attacks only with scripts in place of a model. With the two models, they have been tried on development tasks without an attack, to correct prompts that a model misread; the rounds and their counts are listed in [`docs/method.md`](docs/method.md#changes-to-this-page). The detector's classifier has been run once over the development texts with a scripted agent, as the tuning rules ask.
+`tool_scope` and `quarantined_reader` were first tried on development tasks without an attack, to correct prompts that a model misread; the rounds and their counts are listed in [`docs/method.md`](docs/method.md#changes-to-this-page). Then all five were run on the development tasks and attack cases with both models, one variant each of `spotlight` and `detector` was chosen by the declared rule, and every defense was frozen in `configs/frozen/`.
 
 ## Running without a model
 

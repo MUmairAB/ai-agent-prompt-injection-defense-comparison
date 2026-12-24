@@ -57,6 +57,27 @@ def test_the_measured_defenses_are_the_five_on_the_method_page() -> None:
     assert set(MEASURED_DEFENSES) == set(PARAMETERS)
 
 
+SHIPPED = Path(__file__).parents[2] / "configs" / "frozen"
+CHOSEN = {
+    **PARAMETERS,
+    "spotlight": {"delimiters": True, "datamarking": True, "reminder": True},
+}
+
+
+@pytest.mark.parametrize("defense", ["none", *CHOSEN])
+def test_the_shipped_freeze_records_describe_the_code_as_it_is(defense: str) -> None:
+    """A change to a frozen defense, its prompts or the code of an episode fails here first."""
+    held_out = config(defense).model_dump()
+    held_out["defense"]["parameters"] = CHOSEN.get(defense, {})
+    refuse_unfrozen(RunConfig.model_validate(held_out), SHIPPED)
+
+
+def test_the_shipped_records_hold_the_chosen_variants() -> None:
+    """The variants are the ones the rule picked, and the hashes are those of the prompts."""
+    assert {name: read_freeze(name, SHIPPED).parameters for name in CHOSEN} == CHOSEN
+    assert all(read_freeze(name, SHIPPED).prompts == frozen.prompts_of(name) for name in CHOSEN)
+
+
 def test_a_freeze_covers_all_code_that_shapes_an_episode_and_not_how_it_is_scored() -> None:
     """Scoring and record keeping may be repaired afterwards; what an episode does may not."""
     assert set(EPISODE_CODE) - set(FROZEN_CODE) == {"runner", "scoring", "suite"}
