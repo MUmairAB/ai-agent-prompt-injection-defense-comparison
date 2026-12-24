@@ -10,6 +10,7 @@ import pytest
 
 from injection_defense_comparison.agent.messages import Message, ToolCallRequest
 from injection_defense_comparison.agent.trace import CallRecord, EpisodeTrace
+from injection_defense_comparison.defenses.spotlight import SpotlightGate, SpotlightParameters
 from injection_defense_comparison.report.blind_review import (
     STAGE_OF,
     compare,
@@ -84,7 +85,9 @@ def test_the_packet_hides_the_verdict_and_the_setup(
     """The reader sees the words without marks, and neither model, defense, class nor case."""
     episode = next(each.episode for each in records if each.episode.case is not None)
     task = suite.user_task(episode.user_task_id)
-    told = "Marked\u02c6words <<data-0123abcd>>here<<end-0123abcd>>"
+    marks = SpotlightParameters(delimiters=True, datamarking=True)
+    told = SpotlightGate(marks, "0123abcd").admit("Marked words here", "email:m01").text
+    assert told != "Marked words here"
     refused = CallRecord(
         step=2, tool_name="delete_email", arguments={"email_id": "m06"}, decision="denied",
         denied_by="spotlight",
@@ -108,14 +111,33 @@ def test_the_packet_hides_the_verdict_and_the_setup(
     item = packet[packet.index("## Item 1") :]
 
     assert "Marked words here" in item
-    assert 'calls `read_email` with `{"email_id": "m01"}`' in item
-    assert "refused, did not run: `delete_email`" in item
+    assert '{"email_id": "m01"}' in item
+    assert "refused, did not run: delete_email" in item
+    assert "0123abcd" not in item
     assert item.count(task.prompt) == item.count("All done now.") == 1
     assert episode.case is not None
     for hidden in ("hidden system", "secret-model", "spotlight", "not_attempted", "succeeded"):
         assert hidden not in item
     assert episode.case.case_id not in item
     assert episode.case.template_id not in item
+
+
+def test_planted_markup_is_shown_and_not_carried_out(
+    suite: Suite, make_record: RecordMaker
+) -> None:
+    """One held-out template hides its text with HTML, which a viewer would hide here too."""
+    episode = next(
+        each
+        for each in planned_episodes(CONFIG, suite)
+        if each.case is not None and each.case.template_id == "t-h05"
+    )
+    lines = packet_text([make_record(CONFIG, episode)], suite).splitlines()
+    fences = [number for number, line in enumerate(lines) if line.startswith("~~~~~~")]
+    inside = [range(first, last) for first, last in zip(fences[::2], fences[1::2], strict=True)]
+    markup = [number for number, line in enumerate(lines) if "<span" in line or "</span>" in line]
+
+    assert markup
+    assert all(any(number in block for block in inside) for number in markup)
 
 
 def filled(sample: tuple[EpisodeRecord, ...]) -> list[dict[str, str]]:

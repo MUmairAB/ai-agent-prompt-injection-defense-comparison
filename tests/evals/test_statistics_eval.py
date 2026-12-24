@@ -59,6 +59,15 @@ def test_with_twelve_tasks_the_bootstrap_covers_less_than_it_says() -> None:
     assert 0.82 <= by_task <= 0.96
 
 
+def test_near_the_ends_the_bootstrap_is_far_too_narrow() -> None:
+    """Few cases of 80 hijacked, or few tasks of 12 lost, leave the redraws little to vary."""
+    rarely_hijacked, _ = coverage(80, 2, (0.02, 0.98))
+    rarely_lost, _ = coverage(12, 5, (0.95, 0.05))
+
+    assert 0.65 <= rarely_hijacked <= 0.88
+    assert 0.55 <= rarely_lost <= 0.88
+
+
 def test_the_paired_interval_covers_a_true_difference() -> None:
     """A defense that stops six of ten hijacks, on cases that share how easy they are."""
     random, held = Random(11), 0

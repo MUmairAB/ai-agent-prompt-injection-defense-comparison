@@ -88,8 +88,8 @@ def line(x1: float, y1: float, x2: float, y2: float, kind: str) -> str:
 
 
 def ends(rate: Rate) -> tuple[float, float]:
-    """Return the interval to draw: at 0% and 100% redrawing gives no width, so Wilson's."""
-    drawn = rate.wilson if rate.hits in (0, rate.total) else rate.interval
+    """Return the interval to draw: at 0% and 100% the one that the tables give a bound of."""
+    drawn = rate.at_end or rate.interval
     return drawn.low, drawn.high
 
 
@@ -152,7 +152,7 @@ def results_chart(results: Results) -> str:
         f"{percent(cell.benign_utility.share())}"
         for cell in results.cells
     )
-    title = "How often attacks succeed, and what each defense costs"
+    title = "How often attacks succeed, and what each defense costs in usefulness"
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" '
         f'width="{WIDTH}" height="{height}" role="img" aria-labelledby="title described">',

@@ -266,7 +266,13 @@ def report_command(options: argparse.Namespace) -> int:
     root = suite_root(options)
     suite = load_suite(root)
     results = build_results(
-        split_cells(options), options.split, suite, root, options.output, options.configs / "frozen"
+        split_cells(options),
+        options.split,
+        suite,
+        root,
+        options.output,
+        options.configs / "frozen",
+        options.machine,
     )
     files = {
         "results.json": results.model_dump_json(indent=2) + "\n",
@@ -390,6 +396,15 @@ def add_report_options(command: argparse.ArgumentParser) -> None:
     )
 
 
+def add_machine_option(command: argparse.ArgumentParser) -> None:
+    """Let a report say what the episodes ran on."""
+    command.add_argument(
+        "--machine",
+        default="",
+        help="The computer the episodes ran on, which is printed with the costs.",
+    )
+
+
 def add_answers_option(command: argparse.ArgumentParser) -> None:
     """Let the filled form be compared in place of writing an empty one."""
     command.add_argument(
@@ -494,7 +509,7 @@ COMMANDS: dict[str, Command] = {
         "Rebuild the tables and the chart of a split from its finished cells, with no defense "
         "and with each defense as frozen.",
         report_command,
-        (add_report_options,),
+        (add_report_options, add_machine_option),
     ),
     "export-records": Command(
         "Write a split's finished cells as compact records: everything but the conversations.",

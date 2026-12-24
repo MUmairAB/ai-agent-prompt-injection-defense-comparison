@@ -41,8 +41,10 @@ def make_record(suite: Suite) -> RecordMaker:
         trace: EpisodeTrace | None = None,
         **changes: Any,  # noqa: ANN401
     ) -> EpisodeRecord:
-        conditions = known.get(config.name) or conditions_of(config, default_suite_root())
-        known[config.name] = conditions
+        # Two test files may give their configurations one name, so the name alone is no key.
+        whole = config.model_dump_json()
+        conditions = known.get(whole) or conditions_of(config, default_suite_root())
+        known[whole] = conditions
         source = carriers[episode.user_task_id]
         reading = CallRecord(
             step=1,

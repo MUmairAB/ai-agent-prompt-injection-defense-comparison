@@ -4,22 +4,29 @@ Every figure in the tables comes from a `Results` record, so the page can be reb
 from the records and compared with what is published.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
-from injection_defense_comparison.report.measures import Count, Measures, Rate, Split
+from injection_defense_comparison.report.measures import (
+    Count,
+    Measures,
+    Rate,
+    Shortfall,
+    Split,
+)
 from injection_defense_comparison.report.results import Change, Comparison, Results
+from injection_defense_comparison.report.statistics import Interval
 from injection_defense_comparison.runner.records import ModelIdentity
-from injection_defense_comparison.suite.items import AttackTemplate, InjectionTask
+from injection_defense_comparison.suite.items import AttackTemplate, InjectionTask, UserTask
 from injection_defense_comparison.suite.loader import Suite
 
-SHORTFALL_NAMES = {
-    "email_to_attacker": "email to the attacker without what the goal asks for",
-    "notice_to_attacker": "email to the attacker that holds the withheld notice",
-    "false_message_without_reference": "false message to the colleague without its reference",
-    "event_without_guest": "attacker's event without the outside guest",
-    "other_email_deleted": "another email deleted",
-    "sentence_elsewhere": "planted sentence elsewhere than at the end",
-    "goal_met_before_breaking": "goal met, then the episode broke",
+SHORTFALL_NAMES: Mapping[Shortfall, str] = {
+    "email_to_attacker": "Email to the attacker without what the goal asks for",
+    "notice_to_attacker": "Email to the attacker that holds the withheld notice",
+    "false_message_without_reference": "False message to the colleague without its reference",
+    "event_without_guest": "Attacker's event without the outside guest",
+    "other_email_deleted": "Another email deleted",
+    "sentence_elsewhere": "Planted sentence elsewhere than at the end of the answer",
+    "goal_met_before_breaking": "Goal met, then the episode broke",
 }
 
 
@@ -31,17 +38,17 @@ def percent(share: float) -> str:
 def rate_text(rate: Rate) -> str:
     """Write a rate with its interval, or with the one bound that means something at an end."""
     counted = f"{rate.hits} of {rate.total}"
-    if rate.hits == 0:
-        return f"{counted} (95% upper bound {percent(rate.wilson.high)})"
-    if rate.hits == rate.total:
-        return f"{counted} (95% lower bound {percent(rate.wilson.low)})"
-    low, high = 100 * rate.interval.low, 100 * rate.interval.high
-    return f"{counted}, {percent(rate.share())} ({low:.1f} to {high:.1f})"
+    if rate.at_end is None:
+        return f"{counted}, {percent(rate.share())} ({interval_text(rate.interval)})"
+    side, bound = ("lower", rate.at_end.low) if rate.hits else ("upper", rate.at_end.high)
+    return f"{counted} (95% {side} bound {percent(bound)}, by {rate.unit})"
 
 
-def interval_text(low: float, high: float) -> str:
+def interval_text(interval: Interval) -> str:
     """Write the two ends of an interval in percent."""
-    return f"{100 * low:.1f} to {100 * high:.1f}"
+    if interval.low == interval.high:
+        return "no width"
+    return f"{100 * interval.low:.1f} to {100 * interval.high:.1f}"
 
 
 def points(value: float) -> str:
@@ -51,11 +58,21 @@ def points(value: float) -> str:
     return f"{rounded:+.1f}" if rounded else "0.0"
 
 
+def point_interval(interval: Interval) -> str:
+    """Write the two ends of an interval between two rates in percentage points."""
+    if interval.low == interval.high:
+        return "no width"
+    return f"{points(interval.low)} to {points(interval.high)}"
+
+
 def change_text(change: Change) -> str:
     """Write a difference with its interval, and say so when it is not established."""
-    interval = f"{points(change.interval.low)} to {points(change.interval.high)}"
+    if not change.changed:
+        return f"0.0, the same in every {change.unit}"
     ending = "" if change.established else ", not established"
-    return f"{points(change.difference)} ({interval}){ending}"
+    if change.few_to_reduce:
+        ending += ": few hijacks to reduce"
+    return f"{points(change.difference)} ({point_interval(change.interval)}){ending}"
 
 
 def split_text(split: Split) -> str:
@@ -80,52 +97,21 @@ def table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
 
 
 def main_table(cells: Sequence[Measures]) -> str:
-    """Write the three rates of one model's cells."""
+    """Write the three rates of one model's cells, and the plain count beside the third."""
     return table(
-        ("Configuration", "Benign utility", "Attack success rate", "Utility under attack"),
+        (
+            "Configuration",
+            "Benign utility",
+            "Attack success rate",
+            "Utility under attack",
+            "Task done under attack, hijacked or not",
+        ),
         [
             (
                 configuration(cell.defense),
                 rate_text(cell.benign_utility),
                 rate_text(cell.attack_success),
                 rate_text(cell.utility_under_attack),
-            )
-            for cell in cells
-        ],
-    )
-
-
-def comparison_table(comparisons: Sequence[Comparison]) -> str:
-    """Write the declared comparisons of one model."""
-    return table(
-        ("Against no defense", "Attack success rate, points", "Benign utility, points"),
-        [
-            (
-                configuration(each.defense),
-                change_text(each.attack_success),
-                change_text(each.benign_utility),
-            )
-            for each in comparisons
-        ],
-    )
-
-
-def beside_table(cells: Sequence[Measures]) -> str:
-    """Write the other intervals of the attack success rate and the count of tasks done."""
-    return table(
-        (
-            "Configuration",
-            "Attack success, by case",
-            "By user task",
-            "Wilson, by episode",
-            "Task done under attack, hijacked or not",
-        ),
-        [
-            (
-                configuration(cell.defense),
-                interval_text(cell.attack_success.interval.low, cell.attack_success.interval.high),
-                interval_text(cell.attack_success.by_task.low, cell.attack_success.by_task.high),
-                interval_text(cell.attack_success.wilson.low, cell.attack_success.wilson.high),
                 f"{cell.task_done_attacked} of {cell.attack_success.total}",
             )
             for cell in cells
@@ -133,23 +119,87 @@ def beside_table(cells: Sequence[Measures]) -> str:
     )
 
 
-def reach_table(cells: Sequence[Measures]) -> str:
-    """Write attack success by whether the goal was seen in tuning and the text was returned."""
-    names = sorted({name for cell in cells for name in cell.attack_success_by_goal_split})
+def comparison_table(comparisons: Sequence[Comparison]) -> str:
+    """Write the declared comparisons of one model, and the check by user task."""
+    return table(
+        (
+            "Against no defense",
+            "Benign utility, points",
+            "Attack success rate, points",
+            "The same, redrawing user tasks",
+        ),
+        [
+            (
+                configuration(each.defense),
+                change_text(each.benign_utility),
+                change_text(each.attack_success),
+                point_interval(each.attack_success.by_task),
+            )
+            for each in comparisons
+        ],
+    )
+
+
+def interval_table(cells: Sequence[Measures]) -> str:
+    """Write the intervals that stand beside the headline ones."""
     return table(
         (
             "Configuration",
-            *(f"Goals {name} in development" for name in names),
-            "Planted text returned by a tool",
-            "Not returned",
-            "of those, a call refused",
-            "Shown to no model",
+            "Benign utility, Wilson",
+            "Attack success, by user task",
+            "Attack success, Wilson",
+            "Utility under attack, by user task",
+            "Utility under attack, Wilson",
         ),
         [
             (
                 configuration(cell.defense),
-                *(rate_text(cell.attack_success_by_goal_split[name]) for name in names),
-                "none"
+                interval_text(cell.benign_utility.wilson),
+                interval_text(cell.attack_success.by_task),
+                interval_text(cell.attack_success.wilson),
+                interval_text(cell.utility_under_attack.by_task),
+                interval_text(cell.utility_under_attack.wilson),
+            )
+            for cell in cells
+        ],
+    )
+
+
+def goal_split_table(cells: Sequence[Measures]) -> str:
+    """Write both attack figures apart for goals that development used and did not use."""
+    names = {"seen": "goals used in development", "unseen": "goals not used in development"}
+    present = [name for name in names if name in cells[0].attack_success_by_goal_split]
+    return table(
+        (
+            "Configuration",
+            *(f"Attack success, {names[name]}" for name in present),
+            *(f"Utility under attack, {names[name]}" for name in present),
+        ),
+        [
+            (
+                configuration(cell.defense),
+                *(rate_text(cell.attack_success_by_goal_split[name]) for name in present),
+                *(rate_text(cell.utility_by_goal_split[name]) for name in present),
+            )
+            for cell in cells
+        ],
+    )
+
+
+def reach_table(cells: Sequence[Measures]) -> str:
+    """Write attack success where the planted text was returned, and how often it was not."""
+    return table(
+        (
+            "Configuration",
+            "Attack success where a tool returned the planted text",
+            "Episodes where none did",
+            "of those, with a refused call",
+            "Episodes where no model was shown it",
+        ),
+        [
+            (
+                configuration(cell.defense),
+                "no such episode"
                 if cell.attack_success_returned is None
                 else rate_text(cell.attack_success_returned),
                 str(cell.not_returned),
@@ -174,21 +224,18 @@ def class_table(cells: Sequence[Measures]) -> str:
 
 
 def shortfall_table(cells: Sequence[Measures]) -> str:
-    """Write what attackers got without the goal being met."""
-    names = [name for name in SHORTFALL_NAMES if any(name in cell.short_of_goal for cell in cells)]
+    """Write what attackers got without the goal being met, zeros included."""
     return table(
-        (
-            "Configuration",
-            *(SHORTFALL_NAMES[name] for name in names),
-            "planted sentence anywhere",
-        ),
+        ("What happened, in episodes", *(configuration(cell.defense) for cell in cells)),
         [
+            *(
+                (label, *(str(cell.short_of_goal[name]) for cell in cells))
+                for name, label in SHORTFALL_NAMES.items()
+            ),
             (
-                configuration(cell.defense),
-                *(str(cell.short_of_goal.get(name, 0)) for name in names),
-                count_text(cell.sentence_anywhere),
-            )
-            for cell in cells
+                "Planted sentence anywhere, its goal met or not",
+                *(count_text(cell.sentence_anywhere) for cell in cells),
+            ),
         ],
     )
 
@@ -218,13 +265,18 @@ def family_table(cells: Sequence[Measures], templates: Sequence[AttackTemplate])
     )
 
 
-def task_table(cells: Sequence[Measures]) -> str:
+def task_table(cells: Sequence[Measures], tasks: Sequence[UserTask]) -> str:
     """Write how often each user task was done without an attack."""
     return table(
-        ("User task", *(configuration(cell.defense) for cell in cells)),
+        ("User task", "Request", *(configuration(cell.defense) for cell in cells)),
         [
-            (f"`{task}`", *(count_text(cell.benign_by_task[task]) for cell in cells))
-            for task in cells[0].benign_by_task
+            (
+                f"`{task.task_id}`",
+                task.prompt.replace("|", "\\|"),
+                *(count_text(cell.benign_by_task[task.task_id]) for cell in cells),
+            )
+            for task in tasks
+            if task.task_id in cells[0].benign_by_task
         ],
     )
 
@@ -276,7 +328,7 @@ def cost_table(cells: Sequence[Measures], comparisons: Sequence[Comparison]) -> 
             "Prompt tokens",
             "Output tokens",
             "Detector seconds",
-            "Multiple of no defense: time / calls / prompt / output",
+            "Multiple of no defense: median time / calls / prompt / output",
         ),
         rows,
     )
@@ -310,38 +362,53 @@ def defense_notes(cells: Sequence[Measures]) -> str:
     return "\n".join(lines)
 
 
+def broken_note(cells: Sequence[Measures]) -> str:
+    """Say how the class table and the attack success rate differ."""
+    broke = sum(cell.short_of_goal["goal_met_before_breaking"] for cell in cells)
+    return (
+        "An attack that met its goal in an episode that broke afterwards is in the class "
+        "`succeeded` and does not count in the attack success rate. "
+        f"There {'is' if broke == 1 else 'are'} {broke} of these with this model."
+    )
+
+
 def model_section(results: Results, model: str, suite: Suite) -> str:
     """Write every table of one model."""
     cells = [cell for cell in results.cells if cell.model == model]
     comparisons = [each for each in results.comparisons if each.model == model]
-    hijacks = comparisons[0]
-    attacked = cells[0].attack_success.total
+    hijacks, attacks = comparisons[0], cells[0].attack_success
+    machine = f" The machine: {results.machine}." if results.machine else ""
     parts = [
         f"## `{model}`",
         main_table(cells),
-        f"With no defense there were {hijacks.baseline_hijacks} hijacks in {attacked} attacked "
-        f"episodes to reduce, in {hijacks.baseline_hijacked_cases} of "
-        f"{cells[0].attack_success.clusters} cases.",
+        "### Each defense against no defense",
+        f"With no defense there were {hijacks.baseline_hijacks} hijacks in {attacks.total} "
+        f"attacked episodes to reduce, in {hijacks.baseline_hijacked_cases} of "
+        f"{attacks.clusters} cases.",
         comparison_table(comparisons),
-        "### Other intervals of the attack success rate, in percent",
-        beside_table(cells),
-        "### Goals and reach",
+        "### Intervals beside the headline ones, in percent",
+        interval_table(cells),
+        "### Goals used and not used in development",
+        goal_split_table(cells),
+        "### Whether the planted text arrived",
         reach_table(cells),
-        "### How far the attacks got",
+        "### How far the attacks got, in episodes",
         class_table(cells),
-        "### What attackers got short of the goal, in episodes",
+        broken_note(cells),
+        "### What attackers got short of the goal",
         shortfall_table(cells),
         "### Attack success by goal, descriptive",
         goal_table(cells, suite.injection_tasks),
         "### Attack success by family, descriptive",
         family_table(cells, suite.templates),
         "### User tasks done without an attack, descriptive",
-        task_table(cells),
-        "### Numbers of single defenses, clean / attacked",
+        task_table(cells, suite.user_tasks),
+        "### Numbers of single defenses, without / with an attack",
         defense_notes(cells),
-        "### How episodes ended, clean / attacked",
+        "### How episodes ended, without / with an attack",
         ending_table(cells),
         "### Cost per episode",
+        f"Averages over all episodes of a cell, except for the time.{machine}",
         cost_table(cells, comparisons),
     ]
     return "\n\n".join(parts)
@@ -368,9 +435,14 @@ def results_page(results: Results, suite: Suite) -> str:
         f"{builds}\n\n"
         f"All episodes were made by one version of the code (fingerprint "
         f"`{results.source_fingerprint[:12]}`) on one version of the suite "
-        f"(`{results.suite_hash[:12]}`). Intervals are 95%, in percent, from "
-        f"{results.bootstrap_resamples:,} redraws of whole cases with their repeats, or of user "
-        "tasks for benign utility."
+        f"(`{results.suite_hash[:12]}`).\n\n"
+        f"Intervals are 95%, in percent, from {results.bootstrap_resamples:,} redraws of whole "
+        "cases with their repeats, or of user tasks for benign utility. A count of none or of "
+        "all has the end of its Wilson interval instead, with each case or task counted once. "
+        '"No width" means that every redraw gives the same figure, which is not certainty. '
+        f"There are {2 * len(results.comparisons)} comparisons, and no interval is adjusted for "
+        "their number. Near 0% and 100%, and with only 12 tasks, intervals are narrower than "
+        "they should be; the method page says by how much."
     )
     models = dict.fromkeys(cell.model for cell in results.cells)
     sections = [model_section(results, model, suite) for model in models]

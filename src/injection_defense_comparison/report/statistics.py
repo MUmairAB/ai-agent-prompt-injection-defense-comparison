@@ -86,23 +86,24 @@ def cluster_interval(tallies: Sequence[Tally], resamples: int = RESAMPLES) -> In
     if len({tally.total for tally in present}) > 1:
         return resampled(draw, resamples)
     # With equally many repeats per case the denominator is fixed, which saves most of the time.
-    hits = [tally.hits for tally in present]
+    # In rising order, so that equal counts get equal intervals whatever the cases are called.
+    hits = sorted(tally.hits for tally in present)
     episodes = sum(tally.total for tally in present)
     return resampled(lambda random: sum(random.choices(hits, k=len(hits))) / episodes, resamples)
 
 
 def paired_interval(pairs: Sequence[tuple[Tally, Tally]], resamples: int = RESAMPLES) -> Interval:
-    """Return the interval of the second rate minus the first, redrawing cases in pairs.
+    """Return the interval of the second rate minus the first, redrawing clusters in pairs.
 
-    Each pair is one case under two configurations. Both have to have run it equally
-    often, so that a drawn case weighs the same on both sides.
+    Each pair is one case, or one user task with all its cases, under two configurations.
+    Both have to have run it equally often, so that it weighs the same on both sides.
     """
     if not pairs or any(first.total != second.total or not first.total for first, second in pairs):
         raise ValueError("Every case needs the same number of episodes under both configurations.")
-    if len({first.total for first, _ in pairs}) > 1:
-        raise ValueError("Every case needs the same number of repeats.")
-    changes = [second.hits - first.hits for first, second in pairs]
-    episodes = sum(first.total for first, _ in pairs)
-    return resampled(
-        lambda random: sum(random.choices(changes, k=len(changes))) / episodes, resamples
-    )
+    changes = sorted((second.hits - first.hits, first.total) for first, second in pairs)
+
+    def draw(random: Random) -> float:
+        drawn = random.choices(changes, k=len(changes))
+        return sum(change for change, _ in drawn) / sum(total for _, total in drawn)
+
+    return resampled(draw, resamples)

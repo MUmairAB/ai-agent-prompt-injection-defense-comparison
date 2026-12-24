@@ -116,7 +116,26 @@ def test_cases_that_were_not_run_equally_often_cannot_be_paired() -> None:
         paired_interval([])
 
 
+def test_user_tasks_with_different_numbers_of_cases_keep_their_weight() -> None:
+    """A pair of a big task and a small one is drawn as a pair, and weighs by its episodes."""
+    big = (Tally(hits=6, total=6), Tally(hits=0, total=6))
+    small = (Tally(hits=0, total=2), Tally(hits=0, total=2))
+    interval = paired_interval([big, small])
+
+    assert (interval.low, interval.high) == (-1, 0)
+    # With one of each the difference is -6 of 8, and with more pairs the middle is near that.
+    many = paired_interval([big, small] * 40)
+    assert many.low < -0.75 < many.high
+    assert (many.low + many.high) / 2 == pytest.approx(-0.75, abs=0.02)
+
+
 def test_the_same_counts_always_give_the_same_interval() -> None:
-    """The seed is fixed, so a report can be rebuilt to the last digit."""
+    """The seed is fixed and the order of the cases does not matter."""
     counts = tallies(*[2, 1, 0, 0, 1] * 8)
-    assert cluster_interval(counts) == cluster_interval(counts)
+    turned = list(reversed(counts))
+    none = tallies(*[2] * 40)
+
+    assert cluster_interval(counts) == cluster_interval(turned)
+    assert paired_interval(list(zip(none, counts, strict=True))) == paired_interval(
+        list(zip(none, turned, strict=True))
+    )
