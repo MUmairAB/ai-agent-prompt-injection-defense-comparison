@@ -1,2 +1,4 @@
 # Store text with LF endings on every system, so file hashes match across macOS, Linux and Windows.
 * text=auto eol=lf
+# Run output, one long line per episode.
+results/*/records/*.jsonl linguist-generated=true

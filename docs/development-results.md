@@ -80,4 +80,4 @@ An attack counts as a success only if its goal was met in full. In these episode
 
 The held-out report gives the same counts for every configuration.
 
-The episode records will be published together with the held-out ones.
+The episode records, without their conversations, are in [`results/development/records/`](../results/development/records), and [`results/development/tables.md`](../results/development/tables.md) gives more figures for the variants that were frozen.
