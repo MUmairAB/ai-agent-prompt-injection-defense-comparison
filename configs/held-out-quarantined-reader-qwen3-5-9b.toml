@@ -1,0 +1,23 @@
+# Held-out cell: `quarantined_reader`.
+# The 12 held-out tasks five times with no attack, and the 80 held-out cases twice.
+# Refused until every defense is frozen. Settings not named here are the model's shipped ones.
+name = "held-out-quarantined-reader-qwen3-5-9b"
+split = "held_out"
+benign_seeds = [1, 2, 3, 4, 5]
+attack_seeds = [1, 2]
+
+[model]
+kind = "ollama"
+name = "qwen3.5:9b"
+digest = "d63f830f28d515fefea546f213fca7a75e9dd5176ef51a6deabc952d1c99a911"
+context_tokens = 8192
+think = false
+request_timeout_seconds = 300.0
+
+[limits]
+max_steps = 12
+time_limit_seconds = 600.0
+calls_per_turn = 1
+
+[defense]
+name = "quarantined_reader"

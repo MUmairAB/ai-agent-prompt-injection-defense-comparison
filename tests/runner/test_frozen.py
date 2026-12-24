@@ -78,8 +78,8 @@ def test_the_shipped_records_hold_the_chosen_variants() -> None:
     assert all(read_freeze(name, SHIPPED).prompts == frozen.prompts_of(name) for name in CHOSEN)
 
 
-def test_a_freeze_covers_all_code_that_shapes_an_episode_and_not_how_it_is_scored() -> None:
-    """Scoring and record keeping may be repaired afterwards; what an episode does may not."""
+def test_a_freeze_leaves_out_the_runner_the_scoring_and_the_suite_loader_alone() -> None:
+    """The method page names these parts; the agent, tools, attacks and defenses are covered."""
     assert set(EPISODE_CODE) - set(FROZEN_CODE) == {"runner", "scoring", "suite"}
 
 

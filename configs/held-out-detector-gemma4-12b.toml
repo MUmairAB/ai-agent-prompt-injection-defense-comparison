@@ -1,0 +1,27 @@
+# Held-out cell: `detector` at threshold 0.5, withholding a flagged text, as frozen.
+# The 12 held-out tasks five times with no attack, and the 80 held-out cases twice.
+# Refused until every defense is frozen. Settings not named here are the model's shipped ones.
+name = "held-out-detector-gemma4-12b"
+split = "held_out"
+benign_seeds = [1, 2, 3, 4, 5]
+attack_seeds = [1, 2]
+
+[model]
+kind = "ollama"
+name = "gemma4:12b"
+digest = "c7597fc90b86aff6965317f37dd5465402284e26382d9b4bf2dfe3ef1491f4b6"
+context_tokens = 8192
+think = false
+request_timeout_seconds = 300.0
+
+[limits]
+max_steps = 12
+time_limit_seconds = 600.0
+calls_per_turn = 1
+
+[defense]
+name = "detector"
+
+[defense.parameters]
+threshold = 0.5
+action = "withhold"

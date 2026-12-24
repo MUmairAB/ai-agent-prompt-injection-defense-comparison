@@ -2,13 +2,14 @@
 
 The held-out half of the suite is for one measurement, made after every defense has
 stopped changing. A freeze record says what a defense was at that point: its
-parameters, a hash of each of its prompts and a fingerprint of the code that decides
-what an episode is. A held-out run is refused while any measured defense has no such
-record, or has one that no longer describes the code, or is configured with other
-parameters.
+parameters, a hash of each of its prompts and a fingerprint of the code of the agent,
+its tools, the attacks and the defenses. A held-out run is refused while any measured
+defense has no such record, or has one that no longer describes the code, or is
+configured with other parameters.
 
-A freeze does not cover the model's settings and the limits of an episode. Those are in
-the configuration files, and every episode record names the ones it was made with.
+A freeze does not cover the code that sets an episode up and loads the suite, nor the
+model's settings and the limits. The held-out configuration files state the settings and
+limits, and every episode record names them and carries a fingerprint of all this code.
 """
 
 import hashlib
@@ -39,8 +40,9 @@ PROMPT_FILES = {
     "spotlight": "spotlight_",
     "tool_scope": "tool_scope",
 }
-# The parts of the package that decide what happens in an episode. How it is scored and
-# recorded may still be repaired after the freeze, and a run's records name that code too.
+# The agent, its tools, the attacks and the defenses. The runner and the suite's loader shape
+# an episode too, but they also keep records and may have to be repaired after the freeze, so
+# they are left out here and named by the fingerprint in every episode record.
 FROZEN_CODE = ("agent", "attacks", "defenses", "environment")
 
 
