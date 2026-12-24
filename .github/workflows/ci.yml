@@ -65,6 +65,7 @@ jobs:
           cd "$RUNNER_TEMP"
           installed() { uv run --isolated --no-project --with dist/*.whl injection-defense-comparison "$@"; }
           installed validate-suite
+          installed demo | grep "This call was refused and did not run"
           installed run stand-in-obedient-development.toml --output runs
           installed status stand-in-obedient-development.toml --output runs | grep "Attacker's goal met in 80 of 80 attacked."
           if installed freeze-suite; then echo "The bundled suite was rewritten."; exit 1; fi

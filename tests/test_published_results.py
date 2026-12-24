@@ -32,8 +32,10 @@ PAGE_NAMES = {
 }
 
 
-# A source archive holds the tests without the results and the pages.
-pytestmark = pytest.mark.skipif(not RESULTS.is_dir(), reason="results/ is not part of this copy")
+# A source archive holds the tests and the demo's episodes without the results and the pages.
+pytestmark = pytest.mark.skipif(
+    not (RESULTS / "development").is_dir(), reason="the results are not part of this copy"
+)
 
 
 @pytest.mark.parametrize("split", ["development"])

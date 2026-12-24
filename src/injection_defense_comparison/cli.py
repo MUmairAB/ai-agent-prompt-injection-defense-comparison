@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+import sys
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -26,6 +28,7 @@ from injection_defense_comparison.report.blind_review import (
 )
 from injection_defense_comparison.report.cells import BASELINE, CellError, complete_records
 from injection_defense_comparison.report.chart import results_chart
+from injection_defense_comparison.report.demo import shipped_demo
 from injection_defense_comparison.report.export import export_cells
 from injection_defense_comparison.report.results import build_results
 from injection_defense_comparison.report.tables import results_page
@@ -432,6 +435,22 @@ def blind_review_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def terminal_shows_color() -> bool:
+    """Say whether escape codes for color would be shown as color."""
+    return sys.stdout.isatty() and "NO_COLOR" not in os.environ and os.name != "nt"
+
+
+def demo_command(options: argparse.Namespace) -> int:
+    """Show one task done, hijacked, and with the same attack refused."""
+    root = default_suite_root()
+    texts = shipped_demo(load_suite(root), root, color=terminal_shows_color())
+    for position, text in enumerate(texts):
+        if position and options.pause and sys.stdin.isatty():
+            input("\nPress Enter to go on. ")
+        print(f"\n{text}" if position else text)
+    return EXIT_OK
+
+
 def freeze_defense_command(options: argparse.Namespace) -> int:
     """Store what a defense is now, which a held-out run is then checked against."""
     try:
@@ -567,6 +586,13 @@ def add_machine_option(command: argparse.ArgumentParser) -> None:
     )
 
 
+def add_pause_option(command: argparse.ArgumentParser) -> None:
+    """Let the demo wait between its episodes."""
+    command.add_argument(
+        "--pause", action="store_true", help="Wait for the Enter key before each part."
+    )
+
+
 def add_answers_option(command: argparse.ArgumentParser) -> None:
     """Let the filled form be compared in place of writing an empty one."""
     command.add_argument(
@@ -636,6 +662,12 @@ class Command:
 
 
 COMMANDS: dict[str, Command] = {
+    "demo": Command(
+        "Replay three recorded episodes of one task: done, hijacked by a planted message, and "
+        "with the same attack refused. Needs no model.",
+        demo_command,
+        (add_pause_option,),
+    ),
     "validate-suite": Command(
         "Check that the suite is consistent, uses only invented content and matches "
         "its stored case lists and fingerprints.",

@@ -45,14 +45,15 @@ build-backend = "hatchling.build"
 packages = ["src/injection_defense_comparison"]
 
 [tool.hatch.build.targets.wheel.force-include]
-# The suite and the adaptive attacks are data at the top of the repository; an installed copy
-# carries both in the package.
+# The suite, the adaptive attacks and the demo's episodes are data outside the source folder; an
+# installed copy carries them in the package.
 "adaptive" = "injection_defense_comparison/adaptive_data"
+"results/demo" = "injection_defense_comparison/demo_data"
 "suites" = "injection_defense_comparison/suite_data"
 
 [tool.hatch.build.targets.sdist]
 # An allow-list, so a file that exists only in a working checkout can never enter the archive.
-only-include = ["adaptive", "configs", "src", "suites", "tests", "uv.lock"]
+only-include = ["adaptive", "configs", "results/demo", "src", "suites", "tests", "uv.lock"]
 
 [tool.ruff]
 line-length = 100
