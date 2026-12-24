@@ -1,5 +1,6 @@
 """The freeze records, and the refusal of every held-out run they do not cover."""
 
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -151,7 +152,7 @@ def test_the_run_command_refuses_and_writes_nothing(
 def test_the_freeze_command_stores_parameters_prompts_and_code(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The record holds the prompt text itself, and unusable parameters write nothing."""
+    """The record holds a hash of every prompt, and unusable parameters write nothing."""
     where = ["--frozen", str(tmp_path)]
 
     assert main(["freeze-defense", "spotlight", "--parameters", '{"reminder": true}', *where]) == 0
@@ -162,6 +163,8 @@ def test_the_freeze_command_stores_parameters_prompts_and_code(
         "spotlight_delimiters.txt",
         "spotlight_reminder.txt",
     ]
+    reminder = (frozen.PROMPTS_DIRECTORY / "spotlight_reminder.txt").read_text("utf-8")
+    assert stored.prompts["spotlight_reminder.txt"] == sha256(reminder.encode()).hexdigest()
     assert stored.code == frozen.frozen_code()
     assert main(["freeze-defense", "policy", *where]) == EXIT_OK
 

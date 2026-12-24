@@ -2,14 +2,16 @@
 
 The held-out half of the suite is for one measurement, made after every defense has
 stopped changing. A freeze record says what a defense was at that point: its
-parameters, its prompts and a fingerprint of the code that decides what an episode
-is. A held-out run is refused while any measured defense has no such record, or has
-one that no longer describes the code, or is configured with other parameters.
+parameters, a hash of each of its prompts and a fingerprint of the code that decides
+what an episode is. A held-out run is refused while any measured defense has no such
+record, or has one that no longer describes the code, or is configured with other
+parameters.
 
 A freeze does not cover the model's settings and the limits of an episode. Those are in
 the configuration files, and every episode record names the ones it was made with.
 """
 
+import hashlib
 import json
 from collections.abc import Mapping
 from pathlib import Path
@@ -58,12 +60,12 @@ def frozen_code() -> str:
 
 
 def prompts_of(defense: str) -> dict[str, str]:
-    """Read a defense's prompt files as they are now."""
+    """Hash each of a defense's prompt files as it is now, by its name and its text."""
     start = PROMPT_FILES.get(defense)
     if start is None:
         return {}
     return {
-        path.name: path.read_text(encoding="utf-8")
+        path.name: hashlib.sha256(path.read_text(encoding="utf-8").encode()).hexdigest()
         for path in sorted(PROMPTS_DIRECTORY.glob(f"{start}*.txt"))
     }
 

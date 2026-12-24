@@ -378,7 +378,7 @@ COMMANDS: dict[str, Command] = {
         (add_choice_options,),
     ),
     "freeze-defense": Command(
-        "Store a defense's parameters, prompts and code fingerprint once tuning has ended. "
+        "Store a defense's parameters, prompt hashes and code fingerprint once tuning has ended. "
         "Held-out runs are refused until every defense has such a record.",
         freeze_defense_command,
         (add_freeze_options,),
