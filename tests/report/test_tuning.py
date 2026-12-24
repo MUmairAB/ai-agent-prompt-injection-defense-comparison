@@ -10,6 +10,7 @@ import pytest
 
 from injection_defense_comparison.cli import EXIT_OK, EXIT_PROBLEMS, main
 from injection_defense_comparison.defenses import registry
+from injection_defense_comparison.report.cells import CellError
 from injection_defense_comparison.report.tuning import (
     SECOND_THRESHOLD,
     VARIANTS,
@@ -271,11 +272,11 @@ def test_an_unfinished_cell_stops_the_choice(
     last = spotlight_cells[1][-1].name
     configs = edited_copy(spotlight_cells, tmp_path, last, r"\A[^\n]+\n", "")
     root = default_suite_root()
-    with pytest.raises(TuningError, match="91 of 92"):
+    with pytest.raises(CellError, match="91 of 92"):
         choose_from_records("spotlight", configs, suite, root, tmp_path)
 
     (tmp_path / f"{last}.jsonl").unlink()
-    with pytest.raises(TuningError, match="0 of 92"):
+    with pytest.raises(CellError, match="0 of 92"):
         choose_from_records("spotlight", configs, suite, root, tmp_path)
 
 
@@ -306,7 +307,7 @@ def test_cells_made_by_different_software_are_not_compared(
     last = spotlight_cells[1][-1].name
     configs = edited_copy(spotlight_cells, tmp_path, last, pattern, replacement)
 
-    with pytest.raises(TuningError, match=problem):
+    with pytest.raises(CellError, match=problem):
         choose_from_records("spotlight", configs, suite, default_suite_root(), tmp_path)
 
 
@@ -335,7 +336,7 @@ def test_cells_with_other_settings_than_the_baselines_are_not_compared(
     configs[0] = RunConfig.model_validate({**configs[0].model_dump(), **change})
     make_cells(suite, tmp_path, configs)
 
-    with pytest.raises(TuningError, match="differ in the model's settings"):
+    with pytest.raises(CellError, match="differ in the model's settings"):
         choose_from_records("spotlight", configs, suite, default_suite_root(), tmp_path)
 
 
@@ -387,7 +388,7 @@ def test_the_second_threshold_is_needed_once_a_score_falls_between(
 
     second = [config for config in configs if config not in first]
     make_cells(suite, tmp_path, second[:1])
-    with pytest.raises(TuningError, match="0 of 92"):
+    with pytest.raises(CellError, match="0 of 92"):
         choose_from_records("detector", configs, suite, root, tmp_path)
     make_cells(suite, tmp_path, second[1:])
     choice, _ = choose_from_records("detector", configs, suite, root, tmp_path)

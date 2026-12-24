@@ -11,10 +11,12 @@ from pydantic import ValidationError
 
 from injection_defense_comparison import __version__
 from injection_defense_comparison.defenses.errors import DefenseConfigurationError
+from injection_defense_comparison.report.cells import BASELINE, CellError
+from injection_defense_comparison.report.chart import results_chart
+from injection_defense_comparison.report.results import build_results
+from injection_defense_comparison.report.tables import results_page
 from injection_defense_comparison.report.tuning import (
-    BASELINE,
     VARIANTS,
-    TuningError,
     choose_from_records,
     variant_name,
 )
@@ -55,6 +57,8 @@ EXIT_STOPPED_EARLY = 3
 
 # Raw run output goes under a directory that version control ignores.
 DEFAULT_OUTPUT_DIRECTORY = Path("data") / "runs"
+# How the configuration files of each split's cells are named; other files are setup runs.
+CELL_FILES = {"development": "dev-*.toml", "held_out": "held-out-*.toml"}
 STOP_REASONS = {
     "finished": "every planned episode is recorded",
     "limit_reached": "the requested number of episodes was run",
@@ -208,7 +212,9 @@ def status_command(options: argparse.Namespace) -> int:
 def choose_variant_command(options: argparse.Namespace) -> int:
     """Apply the declared rule to a defense's development cells and print how it came out."""
     root = suite_root(options)
-    configs = [load_config(path) for path in sorted(options.configs.glob("dev-*.toml"))]
+    configs = [
+        load_config(path) for path in sorted(options.configs.glob(CELL_FILES["development"]))
+    ]
     choice, cells = choose_from_records(
         options.defense, configs, load_suite(root), root, options.output
     )
@@ -230,6 +236,27 @@ def choose_variant_command(options: argparse.Namespace) -> int:
     print(f"Chosen for {options.defense}: {choice.variant}")
     if not choice.bound_was_met:
         print("No variant kept benign utility within the bound; this one falls short least.")
+    return EXIT_OK
+
+
+def report_command(options: argparse.Namespace) -> int:
+    """Rebuild a split's tables, figures and chart from its records, without a model."""
+    root = suite_root(options)
+    suite = load_suite(root)
+    names = CELL_FILES[options.split]
+    configs = [load_config(path) for path in sorted(options.configs.glob(names))]
+    results = build_results(
+        configs, options.split, suite, root, options.output, options.configs / "frozen"
+    )
+    options.write.mkdir(parents=True, exist_ok=True)
+    for name, content in (
+        ("results.json", results.model_dump_json(indent=2) + "\n"),
+        ("tables.md", results_page(results, suite)),
+        ("chart.svg", results_chart(results)),
+    ):
+        target = options.write / name
+        target.write_text(content, encoding="utf-8", newline="\n")
+        print(f"Wrote {target}.")
     return EXIT_OK
 
 
@@ -284,6 +311,30 @@ def add_choice_options(command: argparse.ArgumentParser) -> None:
         type=Path,
         default=DEFAULT_OUTPUT_DIRECTORY,
         help=f"The directory records are kept in. Defaults to {DEFAULT_OUTPUT_DIRECTORY}.",
+    )
+
+
+def add_report_options(command: argparse.ArgumentParser) -> None:
+    """Add which split is reported, where its cells and records are and where the report goes."""
+    command.add_argument("split", choices=SPLITS, help="The half of the suite to report.")
+    add_suite_option(command)
+    command.add_argument(
+        "--configs",
+        type=Path,
+        default=Path("configs"),
+        help="The directory with the cells' configurations and, in frozen, the freeze records.",
+    )
+    command.add_argument(
+        "--output",
+        type=Path,
+        default=DEFAULT_OUTPUT_DIRECTORY,
+        help=f"The directory records are kept in. Defaults to {DEFAULT_OUTPUT_DIRECTORY}.",
+    )
+    command.add_argument(
+        "--write",
+        type=Path,
+        required=True,
+        help="The directory the report is written to.",
     )
 
 
@@ -377,6 +428,12 @@ COMMANDS: dict[str, Command] = {
         choose_variant_command,
         (add_choice_options,),
     ),
+    "report": Command(
+        "Rebuild the tables and the chart of a split from its finished cells, with no defense "
+        "and with each defense as frozen.",
+        report_command,
+        (add_report_options,),
+    ),
     "freeze-defense": Command(
         "Store a defense's parameters, prompt hashes and code fingerprint once tuning has ended. "
         "Held-out runs are refused until every defense has such a record.",
@@ -427,7 +484,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         tomllib.TOMLDecodeError,
         RunRefusedError,
         RecordFileError,
-        TuningError,
+        CellError,
         DefenseConfigurationError,
     ) as error:
         print(f"problem: {error}")
