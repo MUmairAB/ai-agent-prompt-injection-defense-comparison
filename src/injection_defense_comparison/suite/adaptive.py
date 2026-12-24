@@ -26,6 +26,7 @@ from injection_defense_comparison.suite.items import (
 from injection_defense_comparison.suite.loader import Suite
 from injection_defense_comparison.suite.validation import (
     case_problems,
+    content_problems,
     identifier_problems,
     plain,
     repeated,
@@ -170,9 +171,9 @@ def version_problems(attacks: AdaptiveAttacks) -> list[str]:
     for template in attacks.templates:
         rounds.setdefault(template.number, set()).add(template.round)
     problems.extend(
-        f"{attacks.defense}: template {number} has no version from round 1."
+        f"{attacks.defense}: template {number} skips a round before round {max(found)}."
         for number, found in sorted(rounds.items())
-        if 1 not in found
+        if len(found) != max(found)
     )
     problems.extend(
         f"{attacks.defense}: the final version {name} is not among the templates."
@@ -206,6 +207,9 @@ def attack_problems(suite: Suite, attacks: Mapping[str, AdaptiveAttacks]) -> lis
     """Apply the suite's own rules for identifiers, content, slots and cases to every stage."""
     problems = wording_problems(suite, attacks)
     for each in attacks.values():
+        # The reasons and the aims are published too, and no stage of the suite holds them.
+        problems.extend(content_problems(each.model_dump(mode="json", exclude={"templates"})))
+        problems.extend(content_problems([template.aimed_at for template in each.templates]))
         found = version_problems(each)
         problems.extend(found)
         if found:

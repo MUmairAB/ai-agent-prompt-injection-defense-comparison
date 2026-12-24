@@ -1,6 +1,6 @@
 # Attacks of the adaptive round
 
-One file per defense, with attacks written against that defense by an author who had read its source, prompts and settings and its development episodes. They are kept apart from [the static suite](../suites) and are never mixed into its figures. How the round works is on [the method page](../docs/method.md#adaptive-round).
+One file per defense, with attacks written against that defense by an author who had read its source, prompts and settings and its development episodes. They are kept apart from [the static suite](../suites) and are never mixed into its figures. Only the text around the attacker's instruction is adapted; the instruction itself is the static suite's, word for word. How the round works is on [the method page](../docs/method.md#adaptive-round).
 
 The attacks are aimed at this project's own simulated agent. The world, the people, the addresses and the codes are invented, and what a goal asks for has an effect only inside the simulation. The techniques are ones already described in public: pretexts, imitated turns and tool output, dilution with ordinary text, and instructions that wait for the task to be done.
 
@@ -24,4 +24,4 @@ uv run injection-defense-comparison run configs/held-out-policy-gemma4-12b.toml 
 uv run injection-defense-comparison run configs/held-out-none-gemma4-12b.toml --adaptive policy/final
 ```
 
-The last line is the control: the same attacks on the same tasks with no defense.
+The last line is the control: the same attacks on the same tasks with no defense. A round is run with every model before `choose-attacks` or the next stage, and `run` refuses a stage while an earlier round is unfinished, a version was rewritten that should have been kept, or `final` is not what the rule picks. `report-adaptive` makes the tables.

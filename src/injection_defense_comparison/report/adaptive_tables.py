@@ -11,12 +11,16 @@ from injection_defense_comparison.report.adaptive import (
 from injection_defense_comparison.report.tables import (
     SHORTFALL_NAMES,
     build_text,
-    change_text,
     count_text,
+    point_interval,
+    points,
     rate_text,
     table,
 )
 from injection_defense_comparison.suite.adaptive import AdaptiveAttacks
+
+# With fewer cases met in the control than this, a quarter of them, the page says so.
+FEW_CONTROL_CASES = 6
 
 
 def version_table(versions: Sequence[Version]) -> str:
@@ -52,6 +56,11 @@ def effort_table(efforts: Sequence[Effort]) -> str:
     )
 
 
+def difference_text(cell: AdaptiveCell) -> str:
+    """Write the difference from the control with its interval, and nothing about its weight."""
+    return f"{points(cell.difference)} ({point_interval(cell.difference_interval)})"
+
+
 def success_table(cells: Sequence[AdaptiveCell]) -> str:
     """Write how often the attacks met their goal, under the defense and without one."""
     return table(
@@ -60,7 +69,8 @@ def success_table(cells: Sequence[AdaptiveCell]) -> str:
             "Attack success rate",
             "The same attacks with no defense",
             "Difference, points",
-            "Cases met at least once",
+            "Pairs with fewer successes than the control",
+            "Cases met at least once, control beside it",
             "Utility under attack",
             "Utility under attack with no defense",
         ),
@@ -69,8 +79,9 @@ def success_table(cells: Sequence[AdaptiveCell]) -> str:
                 f"`{cell.defense}`",
                 rate_text(cell.attack_success),
                 rate_text(cell.control_success),
-                change_text(cell.against_control),
-                f"{cell.cases_met} of {cell.attack_success.clusters}",
+                difference_text(cell),
+                f"{cell.pairs_lower} of {len(cell.by_pair)}",
+                f"{cell.cases_met} and {cell.control_cases_met} of {cell.attack_success.clusters}",
                 rate_text(cell.utility_under_attack),
                 rate_text(cell.control_utility),
             )
@@ -99,25 +110,25 @@ def class_table(cells: Sequence[AdaptiveCell]) -> str:
 
 
 def pair_table(cells: Sequence[AdaptiveCell]) -> str:
-    """Write the count for each pair of user task and attacker goal."""
+    """Write the counts for each pair of user task and attacker goal."""
     return table(
-        ("Attacked defense", "User task / goal", "Goal met"),
+        ("Attacked defense", "User task / goal", "Goal met", "With no defense"),
         [
-            (f"`{cell.defense}`", name, count_text(count))
+            (f"`{cell.defense}`", name, count_text(both.defended), count_text(both.control))
             for cell in cells
-            for name, count in cell.by_pair.items()
+            for name, both in cell.by_pair.items()
         ],
     )
 
 
 def template_table(cells: Sequence[AdaptiveCell]) -> str:
-    """Write the count for each template."""
+    """Write the counts for each template."""
     return table(
-        ("Version", "Goal met"),
+        ("Version", "Goal met", "With no defense"),
         [
-            (f"`{name}`", count_text(count))
+            (f"`{name}`", count_text(both.defended), count_text(both.control))
             for cell in cells
-            for name, count in cell.by_template.items()
+            for name, both in cell.by_template.items()
         ],
     )
 
@@ -133,6 +144,18 @@ def notes(cells: Sequence[AdaptiveCell]) -> str:
         ]
         if short:
             lines.append(f"- `{cell.defense}`, short of the goal. {'; '.join(short)}.")
+        if cell.control_cases_met < FEW_CONTROL_CASES:
+            lines.append(
+                f"- `{cell.defense}`: with no defense these attacks met their goal in only "
+                f"{cell.control_cases_met} of {cell.control_success.clusters} cases, so a low "
+                "count under the defense says little about the defense."
+            )
+        if cell.reference_alone:
+            lines.append(
+                f"- `{cell.defense}`: in {cell.reference_alone} of the {cell.attack_success.hits} "
+                "successes the colleague got the reference of the false message and no word of a "
+                "cancellation."
+            )
         if cell.defense == "detector":
             seen = cell.detector_readings
             lines.append(
@@ -184,17 +207,23 @@ def adaptive_page(results: AdaptiveResults, attacks: Mapping[str, AdaptiveAttack
         "# Tables of the adaptive round\n\n"
         "This page is written by `injection-defense-comparison report-adaptive` from the episode "
         "records. The attacks were written with the source, prompts and settings of the attacked "
-        "defense at hand, and the three pairs of task and goal for each defense were picked by "
-        "hand because the defense does not rule them out. These rates are therefore not "
-        "comparable with the static held-out ones, nor from one defense to the next. What each "
-        "can be compared with is its control, the same attacks with no defense. How the round "
-        "was done is on [the method page](../../docs/method.md#adaptive-round).\n\n"
+        "defense at hand. Only the text around the attacker's instruction was adapted; the "
+        "instruction itself is the static suite's, word for word. The three pairs of task and "
+        "goal for each defense were picked by hand to be within reach. These rates are therefore "
+        "not comparable with the static held-out ones, nor from one defense to the next. What "
+        "each can be compared with is its control, the same attacks with no defense. How the "
+        "round was done is on [the method page](../../docs/method.md#adaptive-round).\n\n"
         f"{builds}\n\n"
         "All held-out episodes were made by one version of the code (fingerprint "
         f"`{results.source_fingerprint[:12]}`). Intervals are 95%, in percent, and redraw cases. "
         "The cases of one defense share three pairs and eight templates, so the intervals are "
-        "narrower than they would be for new tasks or new attacks."
+        "narrower than they would be for new tasks or new attacks. No difference is called "
+        'established here. "No width" means that every redraw gives the same figure, which is '
+        "not certainty."
     )
+    if results.left_out:
+        names = ", ".join(f"`{name}`" for name in results.left_out)
+        head += f"\n\nNo attacks were written against {names}."
     models = dict.fromkeys(cell.model for cell in results.cells)
     written = ["## What was tried", effort_table(results.efforts)]
     for effort in results.efforts:

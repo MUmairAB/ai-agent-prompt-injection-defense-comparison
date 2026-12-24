@@ -14,7 +14,8 @@ from injection_defense_comparison.defenses.errors import DefenseConfigurationErr
 from injection_defense_comparison.report.adaptive import (
     build_adaptive_results,
     chosen_versions,
-    effort_on,
+    effort_before,
+    refuse_other_choice,
 )
 from injection_defense_comparison.report.adaptive_tables import adaptive_page
 from injection_defense_comparison.report.blind_review import (
@@ -180,7 +181,7 @@ def load_run(options: argparse.Namespace) -> tuple[RunConfig, RunContext]:
     suite = load_suite(root)
     if options.adaptive is not None:
         defense, stage = options.adaptive
-        config, suite = adaptive_run(config, suite, checked_attacks(options, suite)[defense], stage)
+        config, suite = adaptive_run(config, suite, attacks_on(options, suite, defense), stage)
     return config, RunContext(suite=suite, suite_root=root, source=source_for(config.model))
 
 
@@ -191,6 +192,30 @@ def checked_attacks(options: argparse.Namespace, suite: Suite) -> dict[str, Adap
     if problems:
         raise RunRefusedError("The adaptive attacks have problems: " + " ".join(problems))
     return attacks
+
+
+def attacks_on(options: argparse.Namespace, suite: Suite, defense: str) -> AdaptiveAttacks:
+    """Return the attacks on one defense, or say that there are none."""
+    attacks = checked_attacks(options, suite)
+    if defense not in attacks:
+        raise RunRefusedError(f"There are no adaptive attacks on {defense!r}.")
+    return attacks[defense]
+
+
+def refuse_out_of_turn(options: argparse.Namespace) -> None:
+    """Refuse a stage whose earlier rounds are not over or did not follow the declared rules.
+
+    The rounds are looked up for every model among the configurations beside the given one,
+    because a version is kept, rewritten or chosen by what it did with all of them.
+    """
+    defense, stage = options.adaptive
+    root = suite_root(options)
+    suite = load_suite(root)
+    attacks = attacks_on(options, suite, defense)
+    cells = held_out_cells(options.config.parent)
+    effort = effort_before(stage, attacks, cells, suite, root, options.output)
+    if stage == FINAL:
+        refuse_other_choice(attacks, effort)
 
 
 def run_command(options: argparse.Namespace) -> int:
@@ -206,6 +231,8 @@ def run_command(options: argparse.Namespace) -> int:
             print(f"problem: {problem}")
         print(f"The suite in {context.suite_root} has problems, so nothing was run.")
         return EXIT_PROBLEMS
+    if options.adaptive is not None:
+        refuse_out_of_turn(options)
     summary = run_configuration(
         config,
         context,
@@ -314,9 +341,9 @@ def report_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def held_out_cells(options: argparse.Namespace) -> list[RunConfig]:
+def held_out_cells(directory: Path) -> list[RunConfig]:
     """Load the held-out cells, from which the adaptive runs are derived."""
-    return [load_config(path) for path in sorted(options.configs.glob(CELL_FILES["held_out"]))]
+    return [load_config(path) for path in sorted(directory.glob(CELL_FILES["held_out"]))]
 
 
 def report_adaptive_command(options: argparse.Namespace) -> int:
@@ -324,7 +351,9 @@ def report_adaptive_command(options: argparse.Namespace) -> int:
     root = suite_root(options)
     suite = load_suite(root)
     attacks = checked_attacks(options, suite)
-    results = build_adaptive_results(held_out_cells(options), attacks, suite, root, options.output)
+    results = build_adaptive_results(
+        held_out_cells(options.configs), attacks, suite, root, options.output
+    )
     files = {
         "results.json": results.model_dump_json(indent=2) + "\n",
         "tables.md": adaptive_page(results, attacks),
@@ -337,8 +366,10 @@ def choose_attacks_command(options: argparse.Namespace) -> int:
     """Print what each version did on development tasks and which ones the rule picks."""
     root = suite_root(options)
     suite = load_suite(root)
-    attacks = checked_attacks(options, suite)[options.defense]
-    effort = effort_on(attacks, held_out_cells(options), suite, root, options.output)
+    attacks = attacks_on(options, suite, options.defense)
+    effort = effort_before(
+        FINAL, attacks, held_out_cells(options.configs), suite, root, options.output
+    )
     for version in effort.versions:
         print(
             f"{version.name}: goal met in {version.goal_met.hits} of {version.goal_met.total}, "
@@ -354,7 +385,7 @@ def export_adaptive_command(options: argparse.Namespace) -> int:
     suite = load_suite(root)
     written = 0
     for attacks in checked_attacks(options, suite).values():
-        for base in held_out_cells(options):
+        for base in held_out_cells(options.configs):
             for stage in STAGES:
                 control = base.defense.name == BASELINE and stage == FINAL
                 if attacks.versions(stage) and (base.defense.name == attacks.defense or control):

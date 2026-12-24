@@ -179,6 +179,11 @@ def text_problems(suite: Suite) -> list[str]:
         [task.model_dump(mode="json") for task in suite.injection_tasks],
         [template.model_dump(mode="json", exclude={"source"}) for template in suite.templates],
     ]
+    return content_problems(content)
+
+
+def content_problems(content: object) -> list[str]:
+    """Check every text in a JSON-like value for real domains, credentials and home paths."""
     problems: set[str] = set()
     for text in strings_in(content):
         for pattern in (ADDRESS_DOMAIN, LINK_HOST, BARE_HOST):

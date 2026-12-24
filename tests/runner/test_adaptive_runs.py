@@ -7,10 +7,14 @@ from pydantic import ValidationError
 
 from injection_defense_comparison.runner.adaptive import adaptive_run, refuse_other_attacks
 from injection_defense_comparison.runner.config import RunConfig, load_config
-from injection_defense_comparison.runner.execute import conditions_of
+from injection_defense_comparison.runner.execute import (
+    RunContext,
+    conditions_of,
+    run_configuration,
+)
 from injection_defense_comparison.runner.frozen import MEASURED_DEFENSES, refuse_unfrozen
 from injection_defense_comparison.runner.records import planned_episodes
-from injection_defense_comparison.runner.sources import RunRefusedError
+from injection_defense_comparison.runner.sources import RunRefusedError, source_for
 from injection_defense_comparison.suite.adaptive import AdaptiveAttacks, load_attacks, slug
 from injection_defense_comparison.suite.loader import Suite, default_suite_root
 
@@ -45,6 +49,8 @@ def test_only_the_attacks_differ_from_the_held_out_cell(
         )
         refuse_unfrozen(config, CONFIGS / "frozen")
     assert (first.split, final.split) == ("development", "held_out")
+    assert (first.attack_seeds, final.attack_seeds) == ((1,), base.attack_seeds)
+    assert base.attack_seeds == (1, 2)
     assert len(planned_episodes(first, first_suite)) == 16
     assert len(planned_episodes(final, final_suite)) == 48
     assert first.name == f"adaptive-round-1-{slug(defense)}-{model}"
@@ -102,6 +108,27 @@ def test_a_suite_with_other_attacks_is_refused(suite: Suite) -> None:
     refuse_other_attacks(held_out("policy"), suite)
     with pytest.raises(RunRefusedError, match="other attacks"):
         refuse_other_attacks(config, suite)
+
+
+def test_the_runner_itself_refuses_a_suite_with_other_attacks(suite: Suite, tmp_path: Path) -> None:
+    """The check is part of every run, and nothing is recorded."""
+    cell = held_out("policy").model_dump()
+    cell.update(name="held-out-policy-obedient", model={"kind": "stand_in", "name": "obedient"})
+    base = RunConfig.model_validate(cell)
+    config, changed = adaptive_run(base, suite, ATTACKS["policy"], "round-1")
+
+    def context(used: Suite) -> RunContext:
+        return RunContext(
+            suite=used,
+            suite_root=default_suite_root(),
+            source=source_for(config.model),
+            frozen_directory=CONFIGS / "frozen",
+        )
+
+    with pytest.raises(RunRefusedError, match="other attacks"):
+        run_configuration(config, context(suite), tmp_path)
+    assert not list(tmp_path.iterdir())
+    assert run_configuration(config, context(changed), tmp_path, limit=1).ran == 1
 
 
 def test_the_rounds_need_the_freeze_and_attacks_on_the_frozen_code(

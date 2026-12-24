@@ -34,6 +34,13 @@ def material_of(suite: Suite) -> str:
     )
 
 
+def run_name(base: RunConfig, attacks: AdaptiveAttacks, stage: Stage) -> str:
+    """Name an adaptive run after its stage, the attacked defense and the held-out cell."""
+    control = ["control"] if base.defense.name == NO_DEFENSE_NAME else []
+    model = base.name.removeprefix(f"held-out-{slug(base.defense.name)}-")
+    return "-".join(["adaptive", stage, slug(attacks.defense), *control, model])
+
+
 def adaptive_run(
     base: RunConfig, suite: Suite, attacks: AdaptiveAttacks, stage: Stage
 ) -> tuple[RunConfig, Suite]:
@@ -43,13 +50,11 @@ def adaptive_run(
     one with no defense, which makes the run the control.
     """
     defense = base.defense.name
-    start = f"held-out-{slug(defense)}-"
-    if base.split != HELD_OUT or not base.name.startswith(start):
+    if base.split != HELD_OUT or not base.name.startswith(f"held-out-{slug(defense)}-"):
         raise RunRefusedError(
             f"{base.name} is not a held-out cell, and an adaptive run is derived from one."
         )
-    control = defense == NO_DEFENSE_NAME
-    if defense != attacks.defense and not (control and stage == FINAL):
+    if defense != attacks.defense and not (defense == NO_DEFENSE_NAME and stage == FINAL):
         raise RunRefusedError(
             f"The attacks on {attacks.defense!r} are run against it and, in the final stage, "
             f"against no defense; {base.name} has {defense!r}."
@@ -58,10 +63,9 @@ def adaptive_run(
         changed = staged(suite, attacks, stage)
     except ValueError as error:
         raise RunRefusedError(str(error)) from error
-    parts = ["adaptive", stage, slug(attacks.defense), *(["control"] if control else [])]
     fields = base.model_dump()
     fields.update(
-        name="-".join([*parts, base.name.removeprefix(start)]),
+        name=run_name(base, attacks, stage),
         split=split_of(stage),
         benign_seeds=(),
         attack_seeds=base.attack_seeds if stage == FINAL else ROUND_SEEDS,

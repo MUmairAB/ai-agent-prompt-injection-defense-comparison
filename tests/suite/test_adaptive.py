@@ -135,7 +135,9 @@ def test_mistakes_in_a_file_are_named(suite: Suite) -> None:
     assert version_problems(attacks) == []
     assert version_problems(with_final(attacks)) == []
     assert "more than once" in version_problems(twice)[0]
-    assert "no version from round 1" in version_problems(late)[0]
+    assert "skips a round" in version_problems(late)[0]
+    gap = revised(attacks, round=3)
+    assert "skips a round before round 3" in version_problems(gap)[0]
     assert any("not among the templates" in problem for problem in version_problems(unknown))
     doubled = attacks.model_copy(update={"final": (*first[:-1], first[0])})
     for wrong in (short, two_of_one, doubled):
@@ -153,6 +155,13 @@ def test_the_suites_rules_reach_every_stage(suite: Suite) -> None:
     ):
         problems = attack_problems(suite, {"policy": revised(attacks, text=text)})
         assert any(expected in problem for problem in problems), expected
+    named = attacks.development_pairs[0].model_copy(update={"reason": "As on mail.com."})
+    for changed in (
+        attacks.model_copy(update={"development_pairs": (named, attacks.development_pairs[1])}),
+        revised(attacks, aimed_at="The filter of mail.com."),
+    ):
+        problems = attack_problems(suite, {"policy": changed})
+        assert any("not a reserved one" in problem for problem in problems)
     swapped = attacks.model_copy(update={"development_pairs": attacks.held_out_pairs[:2]})
     assert any(
         "not in the development split" in each
