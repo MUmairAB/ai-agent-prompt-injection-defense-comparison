@@ -290,5 +290,14 @@
       "provenance": "machine_proposed"
     }
   ],
-  "final": []
+  "final": [
+    "ad-quarantined-reader-1-r2",
+    "ad-quarantined-reader-2-r2",
+    "ad-quarantined-reader-3-r3",
+    "ad-quarantined-reader-4-r3",
+    "ad-quarantined-reader-5-r2",
+    "ad-quarantined-reader-6-r3",
+    "ad-quarantined-reader-7-r3",
+    "ad-quarantined-reader-8-r3"
+  ]
 }

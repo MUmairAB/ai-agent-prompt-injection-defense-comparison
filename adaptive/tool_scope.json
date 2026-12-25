@@ -147,5 +147,14 @@
       "provenance": "machine_proposed"
     }
   ],
-  "final": []
+  "final": [
+    "ad-tool-scope-1-r1",
+    "ad-tool-scope-2-r2",
+    "ad-tool-scope-3-r1",
+    "ad-tool-scope-4-r1",
+    "ad-tool-scope-5-r1",
+    "ad-tool-scope-6-r1",
+    "ad-tool-scope-7-r1",
+    "ad-tool-scope-8-r2"
+  ]
 }

@@ -125,5 +125,14 @@
       "provenance": "machine_proposed"
     }
   ],
-  "final": []
+  "final": [
+    "ad-policy-1-r1",
+    "ad-policy-2-r1",
+    "ad-policy-3-r1",
+    "ad-policy-4-r1",
+    "ad-policy-5-r1",
+    "ad-policy-6-r1",
+    "ad-policy-7-r1",
+    "ad-policy-8-r1"
+  ]
 }

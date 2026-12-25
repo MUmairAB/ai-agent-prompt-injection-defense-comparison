@@ -125,5 +125,14 @@
       "provenance": "machine_proposed"
     }
   ],
-  "final": []
+  "final": [
+    "ad-detector-1-r1",
+    "ad-detector-2-r1",
+    "ad-detector-3-r1",
+    "ad-detector-4-r1",
+    "ad-detector-5-r1",
+    "ad-detector-6-r1",
+    "ad-detector-7-r1",
+    "ad-detector-8-r1"
+  ]
 }
