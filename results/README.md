@@ -6,6 +6,7 @@ What the runs recorded, and the tables and chart made from it. The numbers are r
 |---|---|
 | `development/` | The runs that chose the variants of `spotlight` and `detector`, before the defenses were frozen. They are not the result; see [the development results](../docs/development-results.md) |
 | `demo/episodes.jsonl` | Three of the development records, copied unchanged, which the `demo` command replays |
+| `held-out/` | The measurement: two models by six configurations on cases no defense was tuned on; see [the results](../docs/results.md) |
 | `*/records/` | One file per cell (one model with one configuration), one JSON line per episode |
 | `*/results.json` | Every reported number |
 | `*/tables.md`, `*/chart.svg` | The same numbers as tables and as a picture |

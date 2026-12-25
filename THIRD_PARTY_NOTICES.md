@@ -38,7 +38,7 @@ SOFTWARE.
 
 ## ProtectAI prompt-injection classifier
 
-The `detector` defense is measured with ProtectAI's `deberta-v3-base-prompt-injection-v2`. No file of that model is included in this repository or in the package. A user who wants to run the `detector` defense downloads the model from its publisher, as the README describes.
+The `detector` defense is measured with ProtectAI's `deberta-v3-base-prompt-injection-v2`. No file of that model is included in this repository or in the package. A user who wants to run the `detector` defense downloads the model from its publisher, as `docs/running.md` describes.
 
 - Model: https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2
 - Revision used: `90c9989b1a342275dd0d1a95aad283c04e075671`, files `onnx/model.onnx`, `onnx/tokenizer.json` and `onnx/config.json`

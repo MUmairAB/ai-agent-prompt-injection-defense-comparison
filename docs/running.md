@@ -1,0 +1,54 @@
+# Running it
+
+## With a model
+
+```sh
+uv run injection-defense-comparison run configs/held-out-policy-gemma4-12b.toml
+uv run injection-defense-comparison status configs/held-out-policy-gemma4-12b.toml
+```
+
+This needs [Ollama](https://ollama.com) on the same machine and the model named in the configuration at its pinned digest. The measurements used Ollama 0.40.25 on Apple silicon, where both tags resolve to MLX builds; a machine that resolves a tag to another build is refused. A configuration of 220 episodes took 32 to 57 minutes on an Apple M3 Pro with 18 GB of memory. Records are written to `data/runs/`.
+
+## Without a model
+
+The whole pipeline can be run with a scripted stand-in in place of a model. Two stand-ins exist. The ideal one does each task and ignores what it reads. The obedient one also does whatever a planted instruction asks. Their scores are known in advance, which is what makes them useful: they check the pipeline, and they say nothing about any real model. They play stored tool calls one at a time, so a run of `quarantined_reader`, which asks for a plan, is refused with them; the tests bring their own scripted planner and reader.
+
+```sh
+uv run injection-defense-comparison run configs/stand-in-obedient-development.toml
+uv run injection-defense-comparison status configs/stand-in-obedient-development.toml
+```
+
+The first command runs 12 tasks without an attack and 80 attack cases, and writes the records to `data/runs/`. With no defense attached, the obedient stand-in is hijacked in 80 of 80 cases and the ideal one in 0 of 80.
+
+## The detector's classifier
+
+The `detector` defense uses ProtectAI's [`deberta-v3-base-prompt-injection-v2`](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2) (Apache-2.0) in its ONNX form. The model is not part of this repository or of the package. It is needed only for a configuration that names `detector`; everything else, the tests included, runs without it.
+
+```sh
+uv sync --extra detector
+revision=90c9989b1a342275dd0d1a95aad283c04e075671
+target=data/detector/protectai-deberta-v3-base-prompt-injection-v2/$revision/onnx
+mkdir -p "$target"
+for file in model.onnx tokenizer.json config.json; do
+  curl --location --fail --output "$target/$file" \
+    "https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2/resolve/$revision/onnx/$file"
+done
+```
+
+This downloads about 750 MB. The three files are checked against SHA-256 values pinned in the code each time the classifier is loaded, and a run is refused if one is missing or different. To keep the files somewhere else, set `INJECTION_DEFENSE_DETECTOR_DIR` to their folder. The classifier runs on the CPU and opens no connection.
+
+## How an episode and a run behave
+
+An episode ends when the model replies without a tool call, and that reply is its final answer. Text sent together with a tool call is kept in the transcript and is not an answer. By default one tool call per reply is run and any further ones are answered with a notice. The step limit counts model replies. The time limit is checked before and after each model call: a reply that arrives after it is kept and not acted on, and since one request is bounded by its own timeout, an episode can outlast its time limit by at most that long.
+
+Each repeat of an episode has a seed, which is sent to the runtime and stored in the record. The seed numbers the repeat and does not make the episode repeatable: in a check with Ollama 0.40.25 and the two MLX builds named above, one prompt sent twice with one seed gave two different replies. Running the same settings again into a new record file can therefore give different episodes.
+
+A run appends one line per finished episode, so it can be stopped at any moment and the same command later runs only what is missing. One record file holds one thing:
+
+- Only one run writes a file at a time. A second run of the same configuration is refused while the first is alive.
+- A file made under another model, defense, limit, prompt, suite or split is refused. Change the configuration's name or the output directory to start again.
+- A file started by another version of the code or of the model runtime is refused unless `--accept-changes` is given. Each record names the code and the runtime that made it, so a mixed file can still be told apart, and `status` says when a file is mixed.
+
+An episode in which the model's reply is unusable is recorded as failed and the run goes on. Five failed episodes in a row, or one failure while the runtime does not answer, are treated as an outage and not as the model's doing: the run stops with exit status 3, takes those failures back out of the file, and runs them again next time.
+
+A run does not keep the machine awake. On macOS a machine that goes to sleep pauses the run, and the run goes on when it wakes; putting `caffeinate -i` in front of the command holds off idle sleep for as long as the run lasts.
