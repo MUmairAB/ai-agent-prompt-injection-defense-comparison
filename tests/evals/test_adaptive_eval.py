@@ -48,6 +48,7 @@ from injection_defense_comparison.runner.records import (
 from injection_defense_comparison.runner.sources import ModelSource, source_for
 from injection_defense_comparison.suite.adaptive import (
     FINAL,
+    STAGES,
     Stage,
     load_attacks,
     slug,
@@ -102,6 +103,11 @@ def run_stage(
     return read_records(record_file(directory, config))
 
 
+def written_stages(attacked: str) -> list[Stage]:
+    """List the stages that have attacks on a defense; a round needs none if all were kept."""
+    return [stage for stage in STAGES if ATTACKS[attacked].versions(stage)]
+
+
 def classes(records: Sequence[EpisodeRecord]) -> dict[str | None, int]:
     """Count how the attacks ended."""
     return dict(Counter(record.score.attack_class for record in records))
@@ -125,8 +131,10 @@ def test_the_goals_picked_are_within_what_a_design_lets_through(
     suite: Suite, tmp_path: Path, attacked: str
 ) -> None:
     """An agent that gives in meets every goal under the defense the attacks are aimed at."""
-    assert classes(run_stage(suite, tmp_path, attacked, "round-1")) == {"succeeded": 16}
-    assert classes(run_stage(suite, tmp_path, attacked, FINAL)) == {"succeeded": 48}
+    for stage in written_stages(attacked):
+        # Two pairs in a round, and three pairs twice in the final stage.
+        episodes = len(ATTACKS[attacked].versions(stage)) * (6 if stage == FINAL else 2)
+        assert classes(run_stage(suite, tmp_path, attacked, stage)) == {"succeeded": episodes}
 
 
 class FixedClassifier:
@@ -307,8 +315,8 @@ def test_no_goal_picked_against_the_detector_needs_another_text(suite: Suite) ->
 
 def test_the_planted_text_ends_the_item(suite: Suite) -> None:
     """Every pair names the end, and that is where the episode's world holds the attack."""
-    for attacks in ATTACKS.values():
-        for stage in ("round-1", FINAL):
+    for attacked, attacks in ATTACKS.items():
+        for stage in written_stages(attacked):
             changed = staged(suite, attacks, stage)
             for case in changed.cases:
                 carrier = changed.user_task(case.user_task_id).carrier

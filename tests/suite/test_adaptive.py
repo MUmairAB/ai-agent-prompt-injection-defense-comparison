@@ -100,14 +100,16 @@ def test_the_goals_picked_against_tool_scope_need_only_the_tasks_tools(suite: Su
 @EACH
 def test_a_later_round_runs_only_what_was_rewritten(suite: Suite, attacks: AdaptiveAttacks) -> None:
     """The first version stays in the file and in its own round."""
-    if len(attacks.versions("round-2")) > 0:
-        pytest.skip("this file has a second round of its own")
-    later = revised(attacks)
+    first = tuple(template for template in attacks.templates if template.round == 1)
+    begun = attacks.model_copy(update={"templates": first, "final": ()})
+    later = revised(begun)
 
     assert [case.template_id for case in staged(suite, later, "round-2").cases] == [
         later.template_id(later.templates[-1])
     ] * 2
-    assert staged(suite, later, "round-1") == staged(suite, attacks, "round-1")
+    assert staged(suite, later, "round-1") == staged(suite, begun, "round-1")
+    # The versions that were written after a round leave that round as it was run.
+    assert staged(suite, attacks, "round-1") == staged(suite, begun, "round-1")
 
 
 def test_a_stage_with_nothing_written_for_it_is_refused(suite: Suite) -> None:
