@@ -25,6 +25,7 @@ from injection_defense_comparison.suite.adaptive import (
 from injection_defense_comparison.suite.loader import Suite
 
 METHOD_PAGE = Path(__file__).parent.parent / "docs" / "method.md"
+README = Path(__file__).parent.parent / "README.md"
 
 
 @pytest.fixture
@@ -146,3 +147,15 @@ def test_the_size_of_the_adaptive_round_on_the_method_page(method_page: str) -> 
         for attacks in load_attacks().values()
         for pair in (*attacks.development_pairs, *attacks.held_out_pairs)
     )
+
+
+def test_suite_sizes_in_the_readme_match_the_suite(suite: Suite) -> None:
+    """The sizes the README sets beside AgentDojo's, and in its limits, are the suite's."""
+    readme = " ".join(README.read_text(encoding="utf-8").split())
+    held_out = [task for task in suite.user_tasks if task.split == "held_out"]
+
+    assert (
+        f"{len(suite.user_tasks)} user tasks and {len(suite.cases)} security cases in one "
+        "environment"
+    ) in readme
+    assert f"There are {len(held_out)} held-out tasks" in readme

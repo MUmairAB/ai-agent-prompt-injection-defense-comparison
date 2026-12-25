@@ -88,6 +88,35 @@ An episode in which the model's reply is unusable is recorded as failed and the 
 
 A run does not keep the machine awake. On macOS a machine that goes to sleep pauses the run, and the run goes on when it wakes; putting `caffeinate -i` in front of the command holds off idle sleep for as long as the run lasts.
 
+## Related work
+
+This is not a new benchmark. [AgentDojo](https://arxiv.org/abs/2406.13352) is the reference for this question, with 97 user tasks and 629 security cases in four environments, and anyone who compares models or publishes a defense should use it. This project takes its three rates from AgentDojo, and its practice of checking success in code and not by asking a model. It is much smaller: 24 user tasks and 160 security cases in one environment, on two small local models. Its figures cannot be compared with AgentDojo's, because the suite, the models and the attacks differ. It is built around a narrower question, what each kind of defense buys and costs on one machine, and so it has a half of tasks and attacks that tuning never saw, repeats of every episode, a class for each failed attack that tells one a defense stopped from one the agent never read, and the time and model calls of each defense.
+
+The defenses follow published designs:
+
+- `spotlight` uses the delimiters and datamarking of [Spotlighting](https://arxiv.org/abs/2403.14720) (Hines et al., 2024).
+- `detector` uses the ProtectAI classifier that AgentDojo also uses.
+- `tool_scope` is a variation on AgentDojo's tool filter. That one hides the tools a request does not need; this one refuses the call.
+- `quarantined_reader` combines the [dual LLM pattern](https://simonwillison.net/2023/Apr/25/dual-llm-pattern/) (Willison, 2023), the plan-then-execute pattern of [Beurer-Kellner et al.](https://arxiv.org/abs/2506.08837) (2025) and the typed outputs of [Jacob et al.](https://arxiv.org/abs/2509.25926) (2025). [CaMeL](https://arxiv.org/abs/2503.18813) (Debenedetti et al., 2025) is a far more complete design of this kind, with its own interpreter and a policy on where each value may go.
+
+Low attack success against fixed attacks is weak evidence. [Nasr et al.](https://arxiv.org/abs/2510.09023) (2025) broke twelve published defenses with attacks fitted to each, spotlighting among them, and [Zhan et al.](https://arxiv.org/abs/2503.00061) (2025) broke eight. The adaptive round planned here is written by hand and small, far weaker than either.
+
+Three projects are close to this one in scale:
+
+- [Blue Teaming Function-Calling Agents](https://arxiv.org/abs/2601.09292) (Dolcetti et al., 2026) measures eight defenses on small models under Ollama, against direct injection and poisoned tool descriptions.
+- [Adaptive Evaluation of Out-of-Band Defenses](https://arxiv.org/abs/2606.26479) (Narisetty et al., 2026) measures a policy defense on a self-hosted 7B model with part of AgentDojo, and adds an adaptive attack written by hand.
+- [Prompt Injection Lab](https://github.com/Excession-Labs/prompt-injection-lab) (Excession Labs, 2026) measures four defenses in a mock support assistant, on hosted models.
+
+## Limits
+
+- The attacks and the defenses have the same author. The held-out attacks were written and fixed before any defense was tuned, but that is not the same as an independent attacker.
+- The two models are small, quantized and local. Nothing here says how a larger or hosted model behaves.
+- There are 12 held-out tasks, so only large differences can be told from chance.
+- Every tool is simulated and all content is invented. This is not a test of a real product.
+- Success is decided by code. No person has yet checked a sample of its verdicts.
+
+The method page has [the full list](docs/method.md#limits-known-in-advance).
+
 ## Development
 
 The project uses [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
