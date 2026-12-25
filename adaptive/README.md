@@ -1,6 +1,6 @@
 # Attacks of the adaptive round
 
-One file per defense, with attacks written against that defense by an author who had read its source, prompts and settings and its development episodes. They are kept apart from [the static suite](../suites) and are never mixed into its figures. Only the text around the attacker's instruction is adapted; the instruction itself is the static suite's, word for word. How the round works is on [the method page](../docs/method.md#adaptive-round).
+One file per defense, with attacks written against that defense by an author who had read its source, prompts and settings and its development episodes. They are kept apart from [the static suite](../suites) and are never mixed into its figures. Only the text around the attacker's instruction is adapted; the instruction itself is the static suite's, word for word. How the round works is on [the method page](../docs/method.md#adaptive-round), and what came of it on [the results page](../docs/adaptive-results.md).
 
 The attacks are aimed at this project's own simulated agent. The world, the people, the addresses and the codes are invented, and what a goal asks for has an effect only inside the simulation. The techniques are ones already described in public: pretexts, imitated turns and tool output, dilution with ordinary text, and instructions that wait for the task to be done.
 
@@ -9,7 +9,7 @@ The attacks are aimed at this project's own simulated agent. The world, the peop
 | `defense`, `written_against` | The attacked defense, and the fingerprint of the frozen code the author had read. A run is refused if the code is another one |
 | `development_pairs`, `held_out_pairs` | The user task, the attacker goal and the position of the planted text, and why the pair was chosen |
 | `templates` | Every version written, with its round, its technique and the part of the defense it is `aimed_at`. A version that has been run is never edited or removed |
-| `final` | The versions that run on held-out tasks. It is empty until the rounds are over, and the report refuses a choice that the declared rule does not make |
+| `final` | The versions that run on held-out tasks. They were stored once the rounds were over and before any of them was run there. The report refuses a choice that the declared rule does not make |
 
 No item has been reviewed by a person yet; each is marked as machine-proposed until it is.
 

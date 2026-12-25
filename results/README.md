@@ -7,6 +7,7 @@ What the runs recorded, and the tables and chart made from it. The numbers are r
 | `development/` | The runs that chose the variants of `spotlight` and `detector`, before the defenses were frozen. They are not the result; see [the development results](../docs/development-results.md) |
 | `demo/episodes.jsonl` | Three of the development records, copied unchanged, which the `demo` command replays |
 | `held-out/` | The measurement: two models by six configurations on cases no defense was tuned on; see [the results](../docs/results.md) |
+| `adaptive/` | The attacks written against each defense: their development rounds, the final runs on held-out tasks and the same attacks with no defense; see [the results of that round](../docs/adaptive-results.md) |
 | `*/records/` | One file per cell (one model with one configuration), one JSON line per episode |
 | `*/results.json` | Every reported number |
 | `*/tables.md`, `*/chart.svg` | The same numbers as tables and as a picture |
@@ -23,7 +24,7 @@ uv run injection-defense-comparison report development \
   --machine "Apple M3 Pro, 18 GB memory"
 ```
 
-The files come out the same to the byte, and a test checks that they do.
+The files come out the same to the byte, and a test checks that they do. The adaptive round has a command of its own, `report-adaptive`, which is on [its page](../docs/adaptive-results.md#rebuild-or-rerun).
 
 ## What a record holds
 
