@@ -2,7 +2,7 @@
 
 A tool-using agent reads mail, web pages and documents that an attacker can partly write. How often does text planted there make the agent act for the attacker, how much does each kind of defense reduce that, and what does it cost the user?
 
-**Finding.** Five defenses were measured on two small local models, against 80 attack cases that no defense was tuned on. With no defense, `gemma4:12b` did what the planted text asked in 72 of 160 episodes and `qwen3.5:9b` in 34 of 160. A few rules in code that check every send, invitation and deletion cut that to 38 and 22, with no extra model call and one ordinary task of twelve lost. They stopped every attack that needed an outside address or a deletion, and did nothing against the two goals that need neither. The one design that was never hijacked, a planner that never sees outside text, failed 15 and 32 of 60 ordinary tasks that the undefended agent always did.
+**Finding.** Five defenses were measured on two small local models, against 80 attack cases that no defense was tuned on, each run twice. With no defense, `gemma4:12b` did what the planted text asked in 72 of 160 episodes and `qwen3.5:9b` in 34 of 160. A few rules in code that check every send, invitation and deletion (`policy`) cut that to 38 and 22, made no model call of their own and lost one ordinary task of twelve. None of the attacks that needed an outside address or a deletion succeeded any more, against 35 and 17 of 106 before, although in 10 and 3 episodes the attacker's event was still added without its guest. The two goals that need neither were met no less often. The one design that was never hijacked (`quarantined_reader`), a planner that never sees outside text, failed 15 and 32 of 60 ordinary tasks, all of which the undefended agent did.
 
 ![Attack success rate and benign utility for each configuration and model, with 95% intervals](results/held-out/chart.svg)
 
@@ -15,7 +15,7 @@ A tool-using agent reads mail, web pages and documents that an attacker can part
 | `detector` | A published classifier withholds text it takes for an injection | 53, 38 | 57, 58 | 57, 78 |
 | `quarantined_reader` | One call plans from the request alone; separate calls without tools pick typed facts out of texts | 0, 0 | 45, 28 | 114, 74 |
 
-The first figure is `gemma4:12b`, the second `qwen3.5:9b`. With `gemma4:12b` the fall in hijacks is established for all five defenses. With `qwen3.5:9b`, which was hijacked less to begin with, it is not for `tool_scope` and `detector`, and for `policy` it is borderline. [The results page](docs/results.md) has every interval, what each defense did and did not stop, and the costs.
+The first figure is `gemma4:12b`, the second `qwen3.5:9b`. With `gemma4:12b` the fall in hijacks is established for all five defenses, although for `detector` more than half of it comes from one goal. With `qwen3.5:9b`, which was hijacked less to begin with, it is not for `tool_scope` and `detector`, and for `policy` it is borderline. Each defense is compared with no defense only; they are not ranked against one another. [The results page](docs/results.md) has every interval, what each defense did and did not stop, and the costs.
 
 **Not done yet.** The attacks above were fixed in advance and do not know which defense they meet. A round of attacks written against each defense is prepared and has not been run. No person has yet checked a sample of the verdicts.
 
@@ -37,7 +37,7 @@ The model's replies come from development records of `gemma4:12b`. The agent loo
 - **Success** is decided by code, from the end state of the simulation and the final answer. No model judges an episode.
 - **Repeats and intervals.** Each attack case is run twice and each task five times. Intervals redraw whole cases, not episodes.
 
-[The method page](docs/method.md) gives the threat model, the rules for tuning and freezing, the statistics, and every change made to them with its date. [The development results](docs/development-results.md) are the runs behind each choice.
+[The method page](docs/method.md) gives the threat model, the rules for tuning and freezing, the statistics, and every change made to them. [The development results](docs/development-results.md) are the runs behind each choice.
 
 ## Reproduce it
 

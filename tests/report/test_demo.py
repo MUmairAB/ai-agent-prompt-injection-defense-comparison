@@ -120,6 +120,21 @@ def test_a_record_with_another_score_or_effect_is_refused(
             replay(changed, suite, default_suite_root())
 
 
+def test_a_record_whose_calls_were_not_all_the_agents_is_refused(
+    episodes: tuple[EpisodeRecord, ...], suite: Suite
+) -> None:
+    """A call marked as refused that this code lets through does not pass, whatever the score."""
+    clean = episodes[0]
+    first, *others = clean.trace.calls
+    marked = first.model_copy(
+        update={"decision": "denied", "denied_by": "policy", "returned_sources": ()}
+    )
+    changed = clean.trace.model_copy(update={"calls": (marked, *others)})
+
+    with pytest.raises(CellError, match="another trace"):
+        replay(clean.model_copy(update={"trace": changed}), suite, default_suite_root())
+
+
 def test_episodes_in_another_order_or_number_are_refused(
     episodes: tuple[EpisodeRecord, ...], suite: Suite
 ) -> None:
