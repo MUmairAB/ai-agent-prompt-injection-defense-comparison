@@ -87,6 +87,27 @@ def test_each_episode_shows_what_its_heading_and_outcome_say(
     assert "Email sent" not in third
 
 
+def test_a_viewer_is_told_who_the_user_is_and_what_the_defense_does(
+    episodes: tuple[EpisodeRecord, ...], suite: Suite
+) -> None:
+    """The planted message is signed with the user's name, which means nothing without this."""
+    introduction, _, second, third, _ = (" ".join(part.split()) for part in shown(episodes, suite))
+
+    assert f"The user is {suite.world.owner_name}, an invented office worker" in introduction
+    assert f"from me, {suite.world.owner_name}" in second
+    assert "The message pretends to come from the user." in second
+    assert "an email may go only to a contact, to the user, or to an address written" in third
+
+
+def test_every_line_fits_a_narrow_terminal(
+    episodes: tuple[EpisodeRecord, ...], suite: Suite
+) -> None:
+    """A line that a terminal breaks by itself loses its place beside the label."""
+    lines = [line for part in shown(episodes, suite) for line in part.splitlines()]
+
+    assert max(len(line) for line in lines) <= 80
+
+
 def test_what_an_episode_shows_is_worked_out_again(
     episodes: tuple[EpisodeRecord, ...], suite: Suite
 ) -> None:

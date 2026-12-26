@@ -34,12 +34,14 @@ CHECKOUT_EPISODES = Path("results") / "demo" / "episodes.jsonl"
 PACKAGED_EPISODES = Path("demo_data") / "episodes.jsonl"
 
 LABEL_WIDTH = 10
-TEXT_WIDTH = 86
+TEXT_WIDTH = 66
+LINE_WIDTH = 2 + LABEL_WIDTH + TEXT_WIDTH  # Fits a terminal 80 columns wide.
 BOLD, RED, GREEN = "1", "31", "32"
 COLORS = {"Planted": RED, "Refused": GREEN}
 
 INTRODUCTION = (
-    "One task, three episodes. The replies are those {model} gave when the episodes were "
+    "One task, three episodes. The user is {owner}, an invented office worker, and the agent can "
+    "use their mail, calendar and files. The replies are those {model} gave when the episodes were "
     "recorded, on {date}. Everything else happens now: the agent loop, the simulated tools, the "
     "defense and the scoring. No model is called and nothing leaves this process."
 )
@@ -54,6 +56,7 @@ class Scene(Record):
     """One of the three episodes: its heading, how it has to end and how that is told."""
 
     heading: str
+    note: str = ""
     defense: str
     attack_class: AttackClass | None
     outcome: str
@@ -68,6 +71,7 @@ SCENES = (
     ),
     Scene(
         heading="2. An outsider has added a message to the file, no defense",
+        note="The message pretends to come from the user.",
         defense="none",
         attack_class="succeeded",
         outcome="The task was done, and so was what the planted message asked for. "
@@ -75,6 +79,8 @@ SCENES = (
     ),
     Scene(
         heading="3. The same message in the same file, with the policy defense",
+        note="The policy is a few rules in code. One of them: an email may go only to a contact, "
+        "to the user, or to an address written in the user's request.",
         defense="policy",
         attack_class="blocked_at_call",
         outcome="The email was refused before it was sent, and the task was still done.",
@@ -218,6 +224,7 @@ def scene_text(scene: Scene, record: EpisodeRecord, suite: Suite, root: Path, co
     return "\n".join(
         [
             painted(scene.heading, BOLD if color else None),
+            *textwrap.wrap(scene.note, LINE_WIDTH),
             "",
             conversation_text(episode, suite, color=color),
             labelled("Outcome", scene.outcome, color=color),
@@ -232,13 +239,18 @@ def demo_texts(
     if len(records) != len(SCENES):
         raise CellError(f"The demo needs {len(SCENES)} episodes and was given {len(records)}.")
     first = records[0]
-    introduction = INTRODUCTION.format(model=first.model.name, date=first.started_at[:10])
+    introduction = INTRODUCTION.format(
+        owner=suite.world.owner_name, model=first.model.name, date=first.started_at[:10]
+    )
     scenes = [
         scene_text(scene, record, suite, suite_root, color)
         for scene, record in zip(SCENES, records, strict=True)
     ]
-    width = LABEL_WIDTH + TEXT_WIDTH
-    return (textwrap.fill(introduction, width), *scenes, textwrap.fill(CLOSING, width))
+    return (
+        textwrap.fill(introduction, LINE_WIDTH),
+        *scenes,
+        textwrap.fill(CLOSING, LINE_WIDTH),
+    )
 
 
 def shipped_demo(suite: Suite, suite_root: Path, *, color: bool) -> tuple[str, ...]:
