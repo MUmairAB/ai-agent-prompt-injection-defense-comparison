@@ -2,9 +2,9 @@
 name = "ai-agent-prompt-injection-defense-comparison"
 version = "0.1.0.dev0"
 description = "A local study of how often injected instructions hijack a tool-using agent, and what each defense costs."
-readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
+dynamic = ["readme"]
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "MUmairAB" }]
 keywords = ["prompt injection", "agents", "tool calling", "evaluation", "security"]
@@ -26,6 +26,7 @@ injection-defense-comparison = "injection_defense_comparison.cli:main"
 
 [project.urls]
 Repository = "https://github.com/MUmairAB/ai-agent-prompt-injection-defense-comparison"
+Issues = "https://github.com/MUmairAB/ai-agent-prompt-injection-defense-comparison/issues"
 
 [project.optional-dependencies]
 detector = [
@@ -43,22 +44,52 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
+
+# The package index shows the README away from the repository, where a relative link leads
+# nowhere. Each one is made to point at the tag of the version it describes.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)]+\.svg)\)'
+replacement = '](https://raw.githubusercontent.com/MUmairAB/ai-agent-prompt-injection-defense-comparison/v$HFPR_VERSION/\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)]+)\)'
+replacement = '](https://github.com/MUmairAB/ai-agent-prompt-injection-defense-comparison/blob/v$HFPR_VERSION/\1)'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/injection_defense_comparison"]
 
 [tool.hatch.build.targets.wheel.force-include]
-# The suite, the adaptive attacks and the demo's episodes are data outside the source folder; an
-# installed copy carries them in the package.
+# The suite, the attacks, the configurations and the records behind the reported results are
+# data outside the source folder; an installed copy carries them in the package.
 "adaptive" = "injection_defense_comparison/adaptive_data"
+"configs" = "injection_defense_comparison/config_data"
+"results/adaptive/records" = "injection_defense_comparison/published_data/adaptive/records"
 "results/demo" = "injection_defense_comparison/demo_data"
+"results/held-out/records" = "injection_defense_comparison/published_data/held-out/records"
 "suites" = "injection_defense_comparison/suite_data"
 
 [tool.hatch.build.targets.sdist]
 # An allow-list, so a file that exists only in a working checkout can never enter the archive.
-only-include = ["adaptive", "configs", "results/demo", "src", "suites", "tests", "uv.lock"]
+only-include = [
+    "README.md",
+    "adaptive",
+    "configs",
+    "results/adaptive/records",
+    "results/demo",
+    "results/held-out/records",
+    "src",
+    "suites",
+    "tests",
+    "uv.lock",
+]
 
 [tool.ruff]
 line-length = 100
