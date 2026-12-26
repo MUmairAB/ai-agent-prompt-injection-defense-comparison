@@ -10,6 +10,8 @@
   const controls = { round: at("round"), model: at("model"), defense: at("defense"), ending: at("ending") };
   const FIXED = "fixed";
   let shown = { cell: "", episode: "" };
+  // Every name in an address is made of plain letters, digits, dots and hyphens, so none is
+  // ever encoded, and an address that is not one of ours leads to the first episode.
 
   const roundName = (round) => (round === FIXED ? "Fixed in advance" : `Written against ${round}`);
   const defenseName = (cell) => (cell.defense === "none" ? "no defense" : cell.defense);
@@ -123,7 +125,7 @@
     const known = outcomes[cell];
     const names = Object.keys(known);
     const first = names.find((name) => known[name][0] === "succeeded") || names[0];
-    const target = link(cell, known[episode] ? episode : first);
+    const target = link(cell, Object.hasOwn(known, episode) ? episode : first);
     if (chosen) {
       location.hash = target;
       return;
@@ -133,16 +135,16 @@
   }
 
   function read() {
-    const [cell, episode] = decodeURIComponent(location.hash.slice(1)).split("/");
+    const [cell, episode] = location.hash.slice(1).split("/");
     if (!byName.has(cell)) return go(cells[0].name, "");
-    if (episode && ENDINGS[episode]) {
+    if (episode && Object.hasOwn(ENDINGS, episode)) {
       shown = { cell, episode: "" };
       drawControls();
       controls.ending.value = episode;
       const first = Object.entries(outcomes[cell]).find(([, [ending]]) => ending === episode);
       return go(cell, first ? first[0] : "");
     }
-    if (!outcomes[cell][episode]) return go(cell, "");
+    if (!Object.hasOwn(outcomes[cell], episode)) return go(cell, "");
     const moved = shown.cell !== cell;
     shown = { cell, episode };
     if (moved && controls.ending.value && controls.ending.value !== outcomes[cell][episode][0]) controls.ending.value = "all";

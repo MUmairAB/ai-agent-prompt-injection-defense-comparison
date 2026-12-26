@@ -7,10 +7,10 @@ behind them. Every count in the text is filled in here from the results, never t
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from html import escape
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from pydantic import JsonValue
 
@@ -111,8 +111,13 @@ def reported_order(results: Results) -> tuple[str, ...]:
 
 
 def script(name: str, data: Data) -> str:
-    """Write data as a script that hands it to the page; a page opened from disk can load it."""
-    return f"Show.receive({json.dumps(name)}, {json.dumps(data, ensure_ascii=False)});\n"
+    """Write data as a script that hands it to the page; a page opened from disk can load it.
+
+    The data is a text that the browser parses as JSON, not code: a name that means something
+    to the language, which a model could have written, is then a name like any other.
+    """
+    text = json.dumps(json.dumps(data, ensure_ascii=False), ensure_ascii=False)
+    return f"Show.receive({json.dumps(name)}, JSON.parse({text}));\n"
 
 
 def filled(page: str, values: Mapping[str, str]) -> str:
@@ -219,27 +224,62 @@ def adaptive_table(
     return cell_table(header, [row(defense) for defense in order if defense != BASELINE])
 
 
-def established_text(results: Results) -> str:
-    """Say for which defenses the fall in hijacks can be told from chance, with each model."""
+def html_code(name: str) -> str:
+    """Set a name in a page."""
+    return f"<code>{escape(name)}</code>"
 
-    def holding(model: str) -> str:
-        of_model = [each for each in results.comparisons if each.model == model]
-        falls = [
-            f"<code>{escape(each.defense)}</code>"
-            for each in of_model
-            if each.attack_success.established and each.attack_success.difference < 0
-        ]
-        if len(falls) == len(of_model):
-            return "every defense"
-        return " and ".join(filter(None, [", ".join(falls[:-1]), *falls[-1:]])) or "none of them"
 
-    held = ", and for ".join(
-        f"{holding(model.name)} with {escape(model.name)}" for model in results.models
-    )
+def listed(names: Sequence[str]) -> str:
+    """Join names the way a sentence does."""
+    return " and ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
+
+
+def established_text(results: Results, code: Callable[[str], str] = html_code) -> str:
+    """Say which falls in hijacks and which losses of ordinary tasks chance does not explain."""
+
+    def holding(rate: Literal["attack_success", "benign_utility"]) -> str:
+        parts = []
+        for model in results.models:
+            of_model = [each for each in results.comparisons if each.model == model.name]
+            changes = [(each.defense, getattr(each, rate)) for each in of_model]
+            held = [
+                name for name, change in changes if change.established and change.difference < 0
+            ]
+            if held:
+                who = "every defense" if len(held) == len(of_model) else listed([*map(code, held)])
+                parts.append(f"for {who} with {escape(model.name)}")
+        return ", and ".join(parts) or "for none"
+
     return (
-        "A fall in hijacks is called established when its 95% interval excludes zero. That holds "
-        f"for {held}."
+        "A difference is called established when its 95% interval excludes zero. The fall in "
+        f"hijacks is established {holding('attack_success')}. The loss of ordinary tasks is "
+        f"established {holding('benign_utility')}; with "
+        f"{results.cells[0].benign_utility.clusters} tasks, no other loss can be told from chance."
     )
+
+
+def caveat_values(results: Results, suite: Suite) -> dict[str, str]:
+    """Return the figures without which the main counts would say too much."""
+    of = {
+        defense: [cell for cell in results.cells if cell.defense == defense]
+        for defense in ("policy", "quarantined_reader")
+    }
+    tuned_on = {goal.task_id for goal in suite.injection_tasks if "development" in goal.splits}
+    zeros = [cell.attack_success.at_end for cell in of["quarantined_reader"]]
+    if None in zeros or any(cell.attack_success.hits for cell in of["quarantined_reader"]):
+        raise CellError("The pages say that quarantined_reader was never hijacked; it was.")
+    return {
+        "goals": str(len(suite.injection_tasks)),
+        "goals_tuned_on": str(len(tuned_on)),
+        "reused_cases": str(
+            sum(case.injection_task_id in tuned_on for case in suite.cases_in("held_out"))
+        ),
+        "guestless_events": pair_text(
+            [cell.short_of_goal["event_without_guest"] for cell in of["policy"]]
+        ),
+        "zero_bound": f"{max(end.high for end in zeros if end):.1%}",
+        "never_read": pair_text([cell.not_returned for cell in of["quarantined_reader"]]),
+    }
 
 
 def chart_text(results: Results) -> str:
@@ -254,7 +294,11 @@ def chart_text(results: Results) -> str:
 
 
 def front_values(
-    results: Results, adaptive: AdaptiveResults, shown: Sequence[ShownCell], chart: str
+    results: Results,
+    adaptive: AdaptiveResults,
+    suite: Suite,
+    shown: Sequence[ShownCell],
+    chart: str,
 ) -> dict[str, str]:
     """Work out every value the first page's text asks for."""
     models = [model.name for model in results.models]
@@ -281,7 +325,7 @@ def front_values(
         "none_hijacked": hijacked(BASELINE),
         "policy_hijacked": hijacked("policy"),
         "policy_done": done("policy"),
-        "reader_hijacked": hijacked("quarantined_reader"),
+        "reader_hijacked": f"none of {first.attack_success.total} episodes with either model",
         "reader_done": done("quarantined_reader"),
         "established": established_text(results),
         "adaptive_episodes": str(adaptive.cells[0].attack_success.total),
@@ -290,6 +334,8 @@ def front_values(
         "main_table": main_table(results, names),
         "adaptive_table": adaptive_table(adaptive, names, reported_order(results)),
         "fingerprint": results.source_fingerprint[:12],
+        "adaptive_fingerprint": adaptive.source_fingerprint[:12],
+        **caveat_values(results, suite),
     }
 
 
@@ -322,7 +368,7 @@ def build_site(
         "episodes": f"{sum(len(cell.records) for cell in shown):,}",
         "demo_model": escape(recorded[0].model.name),
         "demo_date": recorded[0].started_at[:10],
-        **front_values(held_out, adaptive, shown, chart),
+        **front_values(held_out, adaptive, suite, shown, chart),
     }
     pages = {
         name: filled((PAGES / name).read_text(encoding="utf-8"), values)

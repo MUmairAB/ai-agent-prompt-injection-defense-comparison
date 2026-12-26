@@ -46,8 +46,9 @@ def parts_of(text: str, planted: str | None) -> list[JsonValue]:
 
 
 def call_data(call: CallRecord) -> Data:
-    """Describe one tool call and whether it ran."""
-    return {"tool": call.tool_name, "arguments": call.arguments, "fate": call.decision}
+    """Describe one tool call, whether it ran, and how it failed if it did."""
+    described: Data = {"tool": call.tool_name, "arguments": call.arguments, "fate": call.decision}
+    return described if call.error is None else {**described, "error": call.error}
 
 
 def readings_of(record: EpisodeRecord, call: CallRecord) -> list[JsonValue]:

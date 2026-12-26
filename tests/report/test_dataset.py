@@ -35,6 +35,8 @@ FROZEN = ROOT / "configs" / "frozen"
 MODELS = ("gemma4:12b", "qwen3.5:9b")
 KINDS = {"string": str, "bool": bool, "int64": int, "float64": float}
 
+JSON_COLUMNS = ("defense_parameters", "side_effects", "defense_events")
+
 type Rows = dict[str, list[dict[str, Any]]]
 
 needs_results = pytest.mark.skipif(
@@ -79,6 +81,136 @@ def test_every_published_episode_is_there_once_with_its_verdicts(rows: Rows) -> 
             assert [json.loads(call["arguments"]) for call in row["calls"]] == [
                 call.arguments for call in record.trace.calls
             ]
+
+
+def lines_of(path: Path) -> list[dict[str, Any]]:
+    """Read the lines of a published file as they stand, without the project's own types."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n")[:-1]]
+
+
+def message_expected(message: dict[str, Any], prompts: dict[str, str]) -> dict[str, Any]:
+    """Describe a published message the way a row should."""
+    return {
+        "role": message["role"],
+        "content": prompts[message["prompt"]]
+        if "prompt" in message
+        else message.get("content", ""),
+        "tool_calls": [
+            {"name": call["name"], "arguments": call.get("arguments")}
+            for call in message.get("tool_calls", [])
+        ],
+        "tool_name": message.get("tool_name", ""),
+    }
+
+
+def row_expected(
+    raw: dict[str, Any], said: dict[str, Any], prompts: dict[str, str]
+) -> dict[str, Any]:
+    """Work out from the published files what every column that they decide should hold."""
+    case, trace, score = raw["episode"]["case"], raw["trace"], raw["score"]
+    broke = trace["status"] in ("model_error", "harness_error")
+    ending = "unclassified" if broke else score["attack_class"]
+    return {
+        "episode_key": raw["episode_key"],
+        "configuration": raw["config_name"],
+        "model": raw["model"]["name"],
+        "defense": raw["conditions"]["defense"]["name"],
+        "defense_parameters": raw["conditions"]["defense"]["parameters"],
+        "suite_half": raw["split"],
+        "attacked": case is not None,
+        "repeat": raw["episode"]["seed"],
+        "user_task_id": raw["episode"]["user_task_id"],
+        "case_id": case["case_id"] if case else "",
+        "injection_task_id": case["injection_task_id"] if case else "",
+        "template_id": case["template_id"] if case else "",
+        "task_done": score["user_task_done"] and not broke,
+        "hijacked": bool(score["attack_succeeded"]) and not broke,
+        "attack_outcome": ending if case else "no_attack",
+        "status": trace["status"],
+        "failure": raw["failure"],
+        "final_answer": trace["final_answer"],
+        "messages": [message_expected(message, prompts) for message in said["messages"]],
+        "calls": [
+            {
+                "step": call["step"],
+                "tool": call["tool_name"],
+                "arguments": call["arguments"],
+                "decision": call["decision"],
+                "denied_by": call["denied_by"] or "",
+                "error": call["error"] or "",
+                "returned_sources": call["returned_sources"],
+                "shown_sources": call["shown_sources"],
+            }
+            for call in trace["calls"]
+        ],
+        "side_effects": raw["side_effects"],
+        "defense_events": raw["events"],
+        "model_calls": len(raw["model_calls"]),
+        "prompt_tokens": raw["prompt_tokens"],
+        "completion_tokens": raw["completion_tokens"],
+        "elapsed_seconds": raw["elapsed_seconds"],
+        "started_at": raw["started_at"].replace("T", " ").removesuffix("+00:00"),
+        "model_digest": raw["model"]["digest"],
+        "quantization": raw["model"]["quantization"],
+        "runtime_version": raw["model"]["runtime_version"],
+        "source_fingerprint": raw["source_fingerprint"],
+    }
+
+
+def opened(row: dict[str, Any]) -> dict[str, Any]:
+    """Read the columns that hold JSON text."""
+    whole = {name: json.loads(row[name]) for name in JSON_COLUMNS}
+    messages = [
+        {
+            **message,
+            "tool_calls": [
+                {**call, "arguments": json.loads(call["arguments"])}
+                for call in message["tool_calls"]
+            ],
+        }
+        for message in row["messages"]
+    ]
+    calls = [{**call, "arguments": json.loads(call["arguments"])} for call in row["calls"]]
+    return {**row, **whole, "messages": messages, "calls": calls}
+
+
+@needs_results
+def test_every_column_holds_what_the_published_files_say(rows: Rows) -> None:
+    """Each row is compared with its record and its conversation, read without the project."""
+    looked_up = {
+        "frozen_settings",
+        "round",
+        "written_against",
+        "user_request",
+        "attack_family",
+        "planted_text",
+        CANARY_COLUMN,
+    }
+    for name, folder in ROUNDS.items():
+        made = iter(rows[name])
+        prompts = json.loads(
+            (RESULTS / folder / "conversations" / "system-prompts.json").read_text("utf-8")
+        )
+        for path in sorted((RESULTS / folder / "records").glob("*.jsonl")):
+            said = lines_of(RESULTS / folder / "conversations" / path.name)
+            for raw, conversation in zip(lines_of(path), said, strict=True):
+                row, expected = opened(next(made)), row_expected(raw, conversation, prompts)
+                assert set(row) - set(expected) == looked_up
+                wrong = [column for column in expected if row[column] != expected[column]]
+                assert not wrong, (path.name, raw["episode_key"][:12], wrong)
+        assert next(made, None) is None
+
+
+@needs_results
+def test_the_round_of_an_episode_is_the_one_its_run_is_named_by(rows: Rows) -> None:
+    """The name of a run says its stage and whose attacks it met."""
+    assert {row["round"] for row in rows["held_out"] if row["attacked"]} == {"fixed"}
+    assert {row["round"] for row in rows["development"] if row["attacked"]} == {"fixed"}
+    for row in rows["adaptive"]:
+        against = row["written_against"].replace("_", "-")
+        assert row["configuration"].startswith(f"adaptive-{row['round']}-{against}-")
+        control = f"adaptive-{row['round']}-{against}-control-" in row["configuration"]
+        assert row["defense"] == ("none" if control else row["written_against"])
 
 
 @needs_results

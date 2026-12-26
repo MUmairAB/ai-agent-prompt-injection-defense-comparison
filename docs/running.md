@@ -71,7 +71,7 @@ A run does not keep the machine awake. On macOS a machine that goes to sleep pau
 
 ## The tests
 
-The tests need no model and no network. The test harness refuses every connection, addressed datagram and name lookup that Python code makes inside the test process. Child processes are not covered by that; the only ones the tests start are copies of the test interpreter that hold a file lock and open no connection.
+The tests need no model and no network. The test harness refuses every connection, addressed datagram and name lookup that Python code makes inside the test process. Child processes are not covered by that; the only ones the tests start are copies of the test interpreter that hold a file lock and, where Node.js is installed, Node running the results site's own script on made-up episodes. Neither opens a connection.
 
 `uv run pytest` runs them one after another. `uv run pytest -n auto --dist loadfile` spreads them over every core, as the checks on GitHub do. Each worker process refuses connections for itself.
 

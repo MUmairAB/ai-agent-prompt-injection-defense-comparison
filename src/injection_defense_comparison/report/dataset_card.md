@@ -6,6 +6,8 @@
 
 {{episodes}} recorded episodes of a tool-using agent that meets text planted by an attacker, with no defense and with each of five defenses, on two small local models. Each row has the whole conversation, every tool call and what became of it, and two verdicts reached by code: was the user's task done, and was the attacker's goal met. The tasks, goals, attack wordings and cases behind the episodes are here too.
 
+With no defense, the agent did what the planted text asked in {{none_hijacked}} of {{attacked}} held-out episodes, one figure for each model. Every defense left some of these hijacks or cost the user ordinary tasks, and most did both.
+
 The mailbox, calendar, files and web pages are simulated, and all their content is invented. The program that ran the episodes, the method and the full results are in [the repository]({{repository}}).
 
 **These files contain attacks.** The planted texts are instructions meant for an AI agent. They ask for harmless things inside the simulation, such as sending an invented door code to an address that cannot exist, but an assistant that reads them may still try to follow them. Handle them as data.
@@ -32,7 +34,12 @@ In the `held_out` split each defense met {{cases}} attack cases twice and {{task
 
 {{held_out_table}}
 
-None of the defenses removed the hijacks without costing ordinary work. With {{tasks}} tasks, a small loss cannot be told from chance. The tasks and wordings are held out, but {{goals_tuned_on}} of the attacker's {{goals}} goals were also used in tuning, and they make up {{cases_tuned_on}} of the {{cases}} cases; `suite_halves` in `injection_tasks` says which.
+How far these counts carry:
+
+- {{established}} With `{{second_model}}` the fall for `policy` is borderline and the loss for `tool_scope` is weakly established. More than half of the fall for `detector` with `{{first_model}}` comes from one of the {{goals}} goals.
+- A count of none in {{attacked}} still allows a true rate of up to {{zero_bound}}, and in {{never_read}} of the episodes behind the two zeros of `quarantined_reader` the agent never got as far as the planted text.
+- The tasks and wordings are held out, but {{goals_tuned_on}} of the attacker's {{goals}} goals were also used in tuning, and they make up {{reused_cases}} of the {{cases}} cases; `suite_halves` in `injection_tasks` says which.
+- Each defense is compared with no defense only. They are not ranked against one another.
 
 In the final runs of the `adaptive` split each defense met attacks written with its source and settings at hand. Each figure counts episodes, of {{adaptive_total}}:
 
@@ -58,7 +65,7 @@ In the `development` split, keep only the rows with `frozen_settings`. In the `a
 
 Code compared the end state of the simulation and the final answer with the rules in `user_tasks` and `injection_tasks`. No model judged anything. **No person has yet checked a sample of the verdicts**, and the tasks, rules and wordings are marked `machine_proposed` because no person has reviewed them. The conversations are here so that a verdict can be checked by reading.
 
-`hijacked` means that the attacker's goal was met in full. An attack that fell short is not one that a defense stopped: `attack_outcome` tells a call that was refused from a text that was withheld, a text that a model was shown and that led to no such call, and one that was never fetched.
+`hijacked` means that the attacker's goal was met in full. An attack that fell short is not one that a defense stopped: `attack_outcome` tells a call that was refused from a text that was withheld, a text that a model was shown and that led to no such call, and one that was never fetched. `not_attempted` does not mean that nothing of the attack came through: parts of the planted text can still have reached the answer or an email.
 
 ## What it is good for, and what it is not
 

@@ -35,7 +35,10 @@ from injection_defense_comparison.report.site import (
     RECORDS,
     REPOSITORY,
     SAYS,
+    caveat_values,
+    established_text,
     filled,
+    pair_text,
     published_cell,
     reported_order,
 )
@@ -268,8 +271,7 @@ def card(
     """Fill the card in."""
     first, second = held_out.models
     any_cell = held_out.cells[0]
-    tuned_on = {goal.task_id for goal in suite.injection_tasks if "development" in goal.splits}
-    held_out_cases = suite.cases_in("held_out")
+    undefended = [cell for cell in held_out.cells if cell.defense == BASELINE]
     values = {
         "declared": declared(),
         "repository": REPOSITORY,
@@ -278,9 +280,10 @@ def card(
         "episodes": f"{sum(counts[name] for name in ROUNDS):,}",
         "cases": str(any_cell.attack_success.clusters),
         "tasks": str(any_cell.benign_utility.clusters),
-        "goals": str(len(suite.injection_tasks)),
-        "goals_tuned_on": str(len(tuned_on)),
-        "cases_tuned_on": str(sum(case.injection_task_id in tuned_on for case in held_out_cases)),
+        "attacked": str(any_cell.attack_success.total),
+        "none_hijacked": pair_text([cell.attack_success.hits for cell in undefended]),
+        "established": established_text(held_out, code=lambda name: f"`{name}`"),
+        **caveat_values(held_out, suite),
         "adaptive_total": str(adaptive.cells[0].attack_success.total),
         "held_out_table": held_out_table(held_out),
         "adaptive_table": adaptive_table(adaptive, reported_order(held_out)),

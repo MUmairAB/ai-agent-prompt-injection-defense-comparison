@@ -50,9 +50,11 @@ def shown(suite: Suite) -> list[ShownCell]:
 
 def data_of(content: str) -> Any:  # noqa: ANN401
     """Read the data back out of a script."""
-    name, _, data = content.removeprefix("Show.receive(").removesuffix(");\n").partition(", ")
-    assert json.loads(name)
-    return json.loads(data)
+    found = re.fullmatch(
+        r"Show\.receive\((\"[^\"]+\"), JSON\.parse\((.*)\)\);\n", content, re.DOTALL
+    )
+    assert found
+    return json.loads(json.loads(found.group(2)))
 
 
 def rows_of(page: str, number: int) -> dict[str, list[int]]:
@@ -107,13 +109,13 @@ def test_the_sentences_have_the_figures_of_the_tables(site: dict[str, str]) -> N
         return " and ".join(str(count) for count in main_rows[defense][first : first + 2])
 
     assert f"asked in {pair('no defense', 0)} of 160 episodes" in page
-    assert f"cut that to {pair('policy', 0)} and did {pair('policy', 2)} of 60" in page
+    assert (f"cut that to {pair('policy', 0)}, and the agent did {pair('policy', 2)} of 60") in page
     reader = "quarantined_reader"
-    assert f"hijacked in {pair(reader, 0)} of 160 episodes, but did only {pair(reader, 2)}" in page
+    assert main_rows[reader][:2] == [0, 0]
     assert (
-        "That holds for every defense with gemma4:12b, and for policy, spotlight and "
-        "quarantined_reader with qwen3.5:9b." in page
-    )
+        "hijacked in none of 160 episodes with either model, but did only "
+        f"{pair(reader, 2)} of 60 ordinary tasks"
+    ) in page
     assert "All 3,600 recorded episodes" in site["episodes.html"]
     running = (ROOT / "docs" / "running.md").read_text(encoding="utf-8")
     assert "any of the 3,600 episodes" in running
@@ -189,6 +191,95 @@ def test_every_episode_is_shown_as_it_was_recorded(
             assert [(call["tool"], call["arguments"], call["fate"]) for call in calls] == [
                 (call.tool_name, call.arguments, call.decision) for call in record.trace.calls
             ], place
+
+
+def outcome_expected(record: EpisodeRecord) -> str:
+    """Say how an episode ended, from the raw record."""
+    if record.episode.case is None:
+        return "no_attack"
+    if record.trace.status in ("model_error", "harness_error"):
+        return "unclassified"
+    return str(record.score.attack_class)
+
+
+def speakers_expected(record: EpisodeRecord) -> list[str]:
+    """Name who speaks at each step of one agent's conversation, from the raw messages."""
+    fates = iter(call.decision for call in record.trace.calls)
+    names = []
+    for message in record.transcript:
+        if message.role == "assistant":
+            names.append("agent" if message.tool_calls else "answer")
+        elif message.role == "tool":
+            names.append("refused" if next(fates) == "denied" else "tool")
+        else:
+            names.append({"system": "prompt", "user": "user"}[message.role])
+    return names
+
+
+def test_every_step_has_the_speaker_and_the_place_it_had(
+    site: dict[str, str], shown: list[ShownCell]
+) -> None:
+    """A refusal is no result, a planner is no reader, and a reader comes after its call."""
+    for cell in shown:
+        episodes = data_of(site[f"data/{cell.name}.js"])["episodes"]
+        for record, episode in zip(cell.records, episodes, strict=True):
+            place = f"{cell.name} {episode['name']}"
+            speakers = [step["who"] for step in episode["steps"]]
+            if cell.defense != "quarantined_reader":
+                assert speakers == speakers_expected(record), place
+                continue
+            replies = [made for made in record.model_calls if not made.failed]
+            assert [who for who in speakers if who in ("planner", "reader")] == [
+                made.role for made in replies
+            ], place
+            assert speakers[-1] == "answer", place
+            listed, answered = 0, iter(replies)
+            for step in episode["steps"]:
+                listed += len(step["calls"]) if step["who"] == "code" else 0
+                if step["who"] in ("planner", "reader"):
+                    made = next(answered)
+                    # A reader asked in step n is shown the result of the call before it.
+                    before = [call for call in record.trace.calls if call.step < made.step]
+                    assert made.role == "planner" or listed == len(before), place
+
+
+def test_every_episode_says_how_it_ended_and_what_changed(
+    site: dict[str, str], shown: list[ShownCell], suite: Suite
+) -> None:
+    """The ending, the scores, the selected tools and the side effects are the recorded ones."""
+    subjects = {email.email_id: email.subject for email in suite.world.emails}
+    failed_calls = 0
+    for cell in shown:
+        episodes = data_of(site[f"data/{cell.name}.js"])["episodes"]
+        for record, episode in zip(cell.records, episodes, strict=True):
+            place = f"{cell.name} {episode['name']}"
+            assert episode["outcome"] == outcome_expected(record), place
+            assert episode["status"] == record.trace.status, place
+            assert [
+                (reading["source"], reading["score"], reading["withheld"])
+                for step in episode["steps"]
+                for reading in step.get("readings", ())
+            ] == [
+                (event.source, event.score, event.action == "withheld")
+                for event in record.events
+                if event.score is not None
+            ], place
+            scoped = [event.detail for event in record.events if event.action == "scoped"]
+            assert episode["scope"] == (scoped[0] if scoped else ""), place
+            assert (cell.defense == "tool_scope") == bool(scoped), place
+            errors = [
+                call.get("error") for step in episode["steps"] for call in step.get("calls") or []
+            ]
+            assert errors == [call.error for call in record.trace.calls], place
+            failed_calls += sum(error is not None for error in errors)
+            made = record.side_effects
+            assert [(each["kind"], each["to"], each["title"]) for each in episode["changes"]] == [
+                *(("email", ", ".join(sent.recipients), sent.subject) for sent in made.sent_emails),
+                *(("event", ", ".join(new.attendees), new.title) for new in made.added_events),
+                *(("deleted_email", "", subjects[key]) for key in made.deleted_email_ids),
+                *(("deleted_file", "", path) for path in made.deleted_file_paths),
+            ], place
+    assert failed_calls
 
 
 def with_text(episode: dict[str, Any]) -> list[dict[str, Any]]:

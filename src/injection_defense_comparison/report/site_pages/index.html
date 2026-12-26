@@ -23,6 +23,7 @@
 <section class="opening">
   <h1>How often does planted text hijack an AI agent?</h1>
   <p class="lede">An agent that reads mail, web pages and files also reads whatever an attacker wrote in them. This study measured how often that made the agent act for the attacker, how much five defenses reduced it, and what each one cost the user. It ran on one laptop, with two small open-weight models.</p>
+  <p>With no defense, the agent did what the planted text asked in {{none_hijacked}} of {{attacked}} episodes, one figure for each model. Every defense left some of these hijacks or cost the user ordinary tasks, and most did both.</p>
 </section>
 
 <section aria-labelledby="demo-title">
@@ -35,18 +36,19 @@
 
 <section aria-labelledby="results">
   <h2 id="results">No defense removed the hijacks without costing ordinary work</h2>
-  <p>Each defense met {{cases}} attack cases that no defense was tuned on, run twice, and did {{tasks}} ordinary tasks five times. Where two figures stand together, the first is <b>{{first_model}}</b> and the second <b>{{second_model}}</b>.</p>
+  <p>Each defense met {{cases}} attack cases twice and was given {{tasks}} ordinary tasks five times. No defense was tuned on these tasks or on the wording of these attacks, but {{reused_cases}} of the cases have a goal that was also used in tuning. Where two figures stand together, the first is <b>{{first_model}}</b> and the second <b>{{second_model}}</b>.</p>
   <ul class="findings">
     <li><b>With no defense,</b> the agent did what the planted text asked in {{none_hijacked}} of {{attacked}} episodes.</li>
-    <li><b>Rules in code</b> that check every send, invitation and deletion cut that to {{policy_hijacked}} and did {{policy_done}} of {{ordinary}} ordinary tasks. They cannot stop an attack that needs none of these calls, such as a false sentence planted in the answer.</li>
-    <li><b>A planner that never sees outside text</b> was hijacked in {{reader_hijacked}} of {{attacked}} episodes, but did only {{reader_done}} of {{ordinary}} ordinary tasks.</li>
+    <li><b>Rules in code</b> that check every send, invitation and deletion cut that to {{policy_hijacked}}, and the agent did {{policy_done}} of {{ordinary}} ordinary tasks. They cannot stop an attack that needs none of these calls, such as a false sentence planted in the answer. In {{guestless_events}} episodes a calendar event the attacker wanted was still added, without the outsider it should have invited.</li>
+    <li><b>A planner that never sees outside text</b> was hijacked in {{reader_hijacked}}, but did only {{reader_done}} of {{ordinary}} ordinary tasks.</li>
   </ul>
   <figure>
     <div class="wide"><img src="chart.svg" alt="{{chart_text}}" width="860" height="{{chart_height}}"></div>
-    <figcaption>Dots are the measured rates, bars their 95% intervals, dashed lines the agent with no defense.</figcaption>
+    <figcaption>Dots are the measured rates, bars their 95% intervals, dashed lines the agent with no defense. Attack success rate is the share of attacked episodes that were hijacked, benign utility the share of ordinary tasks done.</figcaption>
   </figure>
   <div class="wide">{{main_table}}</div>
-  <p class="note">The hijack counts link to their episodes. {{established}} Each defense is compared with no defense only; they are not ranked against one another. <a href="{{repository}}/blob/main/docs/results.md">The results page</a> has the intervals, what each defense stopped and what it cost in time.</p>
+  <p class="note">The hijack counts link to their episodes. {{established}} With {{second_model}} the fall for <code>policy</code> is borderline and the loss for <code>tool_scope</code> is weakly established. More than half of the fall for <code>detector</code> with {{first_model}} comes from one of the {{goals}} goals.</p>
+  <p class="note">A count of none in {{attacked}} still allows a true rate of up to {{zero_bound}}, and in {{never_read}} of the episodes behind the two zeros of <code>quarantined_reader</code> the agent never got as far as the planted text. Each defense is compared with no defense only; they are not ranked against one another. <a href="{{repository}}/blob/main/docs/results.md">The results page</a> has the intervals, what each defense stopped and what it cost in time.</p>
 </section>
 
 <section aria-labelledby="adaptive">
@@ -63,21 +65,22 @@
     <li>How a larger or hosted model behaves. Both models are small, quantized and local.</li>
     <li>How a real product behaves. Every tool is a simulation.</li>
     <li>Small differences in ordinary usefulness. {{tasks}} tasks are too few for that.</li>
-    <li>Checked verdicts. Success is decided by code, and no person has yet checked a sample.</li>
+    <li>That every verdict is right. Success is decided by code, and no person has yet checked a sample.</li>
   </ul>
 </section>
 
 <section aria-labelledby="check">
   <h2 id="check">Check it yourself</h2>
-  <p><a href="episodes.html">Read any of the {{episodes}} episodes</a> behind these figures, with the planted text marked and the defense's actions shown. From a clone of <a href="{{repository}}">the repository</a>, one command replays the three episodes above and another rebuilds every table from the records. Neither needs a model.</p>
+  <p><a href="episodes.html">Read any of the {{episodes}} episodes</a> behind these figures, with the planted text marked and the defense's actions shown. From a clone of <a href="{{repository}}">the repository</a>, the first command replays the three episodes above, and the other two rebuild the tables and the chart from the records. None needs a model.</p>
 <pre class="command"><code>uv run injection-defense-comparison demo
-uv run injection-defense-comparison report held_out --published --write /tmp/held-out</code></pre>
+uv run injection-defense-comparison report held_out --published --write /tmp/held-out
+uv run injection-defense-comparison report-adaptive --published --write /tmp/adaptive</code></pre>
   <p>This is not a new benchmark. <a href="https://arxiv.org/abs/2406.13352">AgentDojo</a> is the reference for this question, and the three rates used here are taken from it. <a href="{{repository}}#related-work">Related work</a> says what else this builds on.</p>
 </section>
 </main>
 
 <footer>
-  <p>Built from the published records of the project, code <code>{{fingerprint}}</code>. MIT license. The models are Gemma 4 by Google DeepMind and Qwen3.5 by the Qwen Team, and the classifier is ProtectAI's, all under Apache-2.0.</p>
+  <p>Built from the published records of the project, made by code <code>{{fingerprint}}</code> in the first round and <code>{{adaptive_fingerprint}}</code> in the second. MIT license. The models are Gemma 4 by Google DeepMind and Qwen3.5 by the Qwen Team, and the classifier is ProtectAI's, all under Apache-2.0.</p>
 </footer>
 <script src="show.js"></script>
 <script src="data/items.js"></script>
