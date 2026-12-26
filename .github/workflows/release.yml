@@ -1,0 +1,94 @@
+name: Release to the package index
+
+# Started by hand only, and the index is chosen each time. A push or a tag publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      index:
+        description: Where to publish. TestPyPI is the rehearsal.
+        type: choice
+        required: true
+        options: [testpypi, pypi]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          python-version: "3.12"
+          enable-cache: false
+
+      # The links in the package's description point at the tag of its version.
+      - name: Require the version's own tag for PyPI
+        if: inputs.index == 'pypi'
+        run: |
+          version="$(uv version --short)"
+          if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            echo "Run this on the tag v$version, not on $GITHUB_REF."
+            exit 1
+          fi
+
+      - name: Test
+        run: |
+          uv sync --locked
+          uv run pytest -n auto --dist loadfile
+
+      - name: Build and check the archives
+        run: |
+          uv build --out-dir dist
+          uvx twine@7.0.0 check --strict dist/*
+          uv run --isolated --no-project --with dist/*.whl injection-defense-comparison validate-suite
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  # No password or token is stored. The index trusts this workflow in the named environment.
+  testpypi:
+    if: inputs.index == 'testpypi'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    if: inputs.index == 'pypi'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
