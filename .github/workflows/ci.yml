@@ -57,27 +57,7 @@ jobs:
       - name: Test
         run: uv run pytest -n auto --dist loadfile
 
-      # The built package must work away from the checkout: it carries its own copy of the
-      # suite, the configurations and the records behind the results. It runs a scripted
-      # stand-in, rebuilds the published tables, and refuses to rewrite its bundled files.
-      - name: Build the package and run the installed command
+      # The built package must work away from the checkout, on every system.
+      - name: Build the package and check the installed command
         shell: bash
-        run: |
-          uv build --out-dir "$RUNNER_TEMP/dist"
-          # The source archive holds what is on this list and nothing else.
-          expected=".gitignore LICENSE PKG-INFO README.md THIRD_PARTY_NOTICES.md adaptive configs pyproject.toml results src suites tests uv.lock"
-          held="$(tar -tzf "$RUNNER_TEMP"/dist/*.tar.gz | cut -d/ -f2 | LC_ALL=C sort -u | xargs)"
-          if [ "$held" != "$expected" ]; then echo "The source archive holds: $held"; exit 1; fi
-          published="$PWD/results"
-          cd "$RUNNER_TEMP"
-          installed() { uv run --isolated --no-project --with dist/*.whl injection-defense-comparison "$@"; }
-          installed validate-suite
-          installed demo | grep "This call was refused and did not run"
-          installed run stand-in-obedient-development --output runs
-          installed status stand-in-obedient-development --output runs | grep "Attacker's goal met in 80 of 80 attacked."
-          installed report held_out --published --write held-out
-          installed report-adaptive --published --write adaptive
-          for file in held-out/{tables.md,results.json,chart.svg} adaptive/{tables.md,results.json}; do
-            diff --strip-trailing-cr "$file" "$published/$file"
-          done
-          if installed freeze-suite; then echo "The bundled suite was rewritten."; exit 1; fi
+        run: bash .github/check_package.sh "$RUNNER_TEMP/package"
