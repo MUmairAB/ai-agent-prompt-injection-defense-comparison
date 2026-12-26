@@ -287,9 +287,11 @@ def test_the_sentences_with_figures_are_what_the_records_give(
     assert [of[model, "quarantined_reader"].hijacks() for model in MODELS] == [0, 0]
     assert not any(record.score.user_task_done for cell in kept for record in cell)
     assert {of[model, "none"].done() for model in MODELS} == {60}
+    # The README opens with this: no defense left no hijack and every ordinary task done.
+    assert not any(cell.hijacks() == 0 and cell.done() == 60 for cell in of.values())
     readme = (
-        f"`{first}` did what the planted text asked in {undefended[0]} of 160 episodes and "
-        f"`{second}` in {undefended[1]} of 160",
+        f"The first figure of a pair is `{first}`, the second `{second}`",
+        f"did what the planted text asked in {undefended[0]} and {undefended[1]} of 160 episodes",
         f"cut that to {hijacks}, made no model call of their own and lost one ordinary task",
         f"against {needing[0]} and {needing[1]} of {refusable} before, although in "
         f"{pair('policy', Counts.guestless_events)} episodes the attacker's event was still",
