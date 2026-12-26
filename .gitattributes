@@ -2,3 +2,4 @@
 * text=auto eol=lf
 # Run output, one long line per episode.
 results/*/records/*.jsonl linguist-generated=true
+results/*/conversations/* linguist-generated=true

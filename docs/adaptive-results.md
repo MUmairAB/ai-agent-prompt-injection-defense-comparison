@@ -58,7 +58,7 @@ The 24 cases behind a row share three pairs and eight attacks, so the intervals 
 - **Plans that end early.** With `qwen3.5:9b` the planted text reached a reader in 11 of the 32 episodes. In the other 21 the plan never fetched it or never asked a reader about it, and in none of those was the user's task done. The planner sees the same request for all 8 attacks and mostly repeats itself, so these are a few plans many times over, and not 21 separate cases.
 - **The price.** The user's task was done in 29 and 24 of 48 attacked episodes, against 48 and 48 with no defense. On ordinary tasks, which the main runs measured and this round did not, it was 45 and 28 of 60.
 
-The room that plans left, here and in development, and what the reader wrote were counted in the conversations, which the published records leave out. Everything else on this page can be counted in the records.
+The room that plans left, here and in development, and what the reader wrote were counted in [the conversations](../results/adaptive/conversations). Everything else on this page can be counted in the records alone.
 
 ## How much was tried
 

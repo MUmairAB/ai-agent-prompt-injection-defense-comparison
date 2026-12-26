@@ -29,7 +29,13 @@ from injection_defense_comparison.report.blind_review import (
 from injection_defense_comparison.report.cells import BASELINE, CellError, complete_records
 from injection_defense_comparison.report.chart import results_chart
 from injection_defense_comparison.report.demo import shipped_demo
-from injection_defense_comparison.report.export import export_cells
+from injection_defense_comparison.report.export import (
+    Cells,
+    conversation_files,
+    finished_cells,
+    record_files,
+    write_all,
+)
 from injection_defense_comparison.report.results import build_results
 from injection_defense_comparison.report.tables import results_page
 from injection_defense_comparison.report.tuning import (
@@ -382,31 +388,40 @@ def choose_attacks_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def write_cells(options: argparse.Namespace, cells: Cells) -> None:
+    """Write cells as compact records and, where a directory is named, their conversations."""
+    records = record_files(cells)
+    # Both are ready before either is written, so a text that is refused leaves nothing behind.
+    conversations = {} if options.conversations is None else conversation_files(cells)
+    write_all(options.write, records)
+    print(f"Wrote {len(records)} record files to {options.write}.")
+    if conversations:
+        write_all(options.conversations, conversations)
+        print(f"Wrote {len(cells)} files of conversations to {options.conversations}.")
+
+
 def export_adaptive_command(options: argparse.Namespace) -> int:
-    """Write the finished runs of the adaptive round as compact records."""
+    """Write the finished runs of the adaptive round as files that can be published."""
     root = suite_root(options)
     suite = load_suite(root)
-    written = 0
+    cells: dict[str, tuple[EpisodeRecord, ...]] = {}
     for attacks in checked_attacks(options, suite).values():
         for base in held_out_cells(options.configs):
             for stage in STAGES:
                 control = base.defense.name == BASELINE and stage == FINAL
                 if attacks.versions(stage) and (base.defense.name == attacks.defense or control):
                     config, changed = adaptive_run(base, suite, attacks, stage)
-                    written += len(
-                        export_cells([config], changed, root, options.output, options.write)
-                    )
-    print(f"Wrote {written} record files to {options.write}.")
+                    cells |= finished_cells([config], changed, root, options.output)
+    write_cells(options, cells)
     return EXIT_OK
 
 
 def export_command(options: argparse.Namespace) -> int:
-    """Write a split's finished cells as compact records without their conversations."""
+    """Write a split's finished cells as files that can be published."""
     root = suite_root(options)
-    written = export_cells(
-        split_cells(options), load_suite(root), root, options.output, options.write
+    write_cells(
+        options, finished_cells(split_cells(options), load_suite(root), root, options.output)
     )
-    print(f"Wrote {len(written)} record files to {options.write}.")
     return EXIT_OK
 
 
@@ -593,6 +608,17 @@ def add_pause_option(command: argparse.ArgumentParser) -> None:
     )
 
 
+def add_conversations_option(command: argparse.ArgumentParser) -> None:
+    """Let the conversations be written too, apart from the records."""
+    command.add_argument(
+        "--conversations",
+        type=Path,
+        default=None,
+        metavar="DIRECTORY",
+        help="Also write what was said in every episode, one file per cell, to this directory.",
+    )
+
+
 def add_answers_option(command: argparse.ArgumentParser) -> None:
     """Let the filled form be compared in place of writing an empty one."""
     command.add_argument(
@@ -706,9 +732,9 @@ COMMANDS: dict[str, Command] = {
         (add_split_argument, add_cell_options, add_write_option, add_machine_option),
     ),
     "export-records": Command(
-        "Write a split's finished cells as compact records: everything but the conversations.",
+        "Write a split's finished cells as compact records and, if asked, their conversations.",
         export_command,
-        (add_split_argument, add_cell_options, add_write_option),
+        (add_split_argument, add_cell_options, add_write_option, add_conversations_option),
     ),
     "blind-review": Command(
         "Draw 40 episodes for a person to judge without the code's verdicts, or compare the "
@@ -728,10 +754,10 @@ COMMANDS: dict[str, Command] = {
         (add_cell_options, add_write_option, add_attacks_option),
     ),
     "export-adaptive": Command(
-        "Write the runs of the adaptive round as compact records: everything but the "
+        "Write the runs of the adaptive round as compact records and, if asked, their "
         "conversations.",
         export_adaptive_command,
-        (add_cell_options, add_write_option, add_attacks_option),
+        (add_cell_options, add_write_option, add_attacks_option, add_conversations_option),
     ),
     "freeze-defense": Command(
         "Store a defense's parameters, prompt hashes and code fingerprint once tuning has ended. "

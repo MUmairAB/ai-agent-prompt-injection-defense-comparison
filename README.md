@@ -69,6 +69,8 @@ uv run injection-defense-comparison report held_out \
   --machine "Apple M3 Pro, 18 GB memory"
 ```
 
+What was said in each of the 7,188 published episodes is [beside the records](results/README.md#what-a-conversation-holds), so any verdict can be checked by reading.
+
 To run a configuration again you need Ollama, and `detector` also needs a 750 MB classifier. [Running it](docs/running.md) says how, how to try the whole pipeline without a model, and how a stopped run goes on.
 
 ## Related work

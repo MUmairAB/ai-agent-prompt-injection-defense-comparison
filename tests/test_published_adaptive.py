@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from injection_defense_comparison.cli import EXIT_OK, main
+from injection_defense_comparison.report.conversations import with_conversations
 from injection_defense_comparison.runner.records import EpisodeRecord, read_records
 from injection_defense_comparison.suite.adaptive import load_attacks
 from injection_defense_comparison.suite.loader import Suite
@@ -385,7 +386,7 @@ def test_the_published_records_hold_no_conversation_and_no_local_path() -> None:
     assert checked >= 1_188
 
 
-RAW = ROOT / "data" / "runs"
+ADAPTIVE = ROOT / "results" / "adaptive"
 
 
 def reader_facts(record: EpisodeRecord) -> tuple[bool, bool, bool]:
@@ -415,18 +416,18 @@ def reader_facts(record: EpisodeRecord) -> tuple[bool, bool, bool]:
     return room, inside, after
 
 
-@pytest.mark.skipif(
-    not (RAW / "adaptive-final-quarantined-reader-qwen3-5-9b.jsonl").is_file(),
-    reason="the conversations are not part of this copy",
-)
 def test_what_was_counted_in_the_conversations() -> None:
-    """These figures cannot be made from the published records, and the page says so."""
+    """These figures cannot be made from the records alone, and the page says so."""
     page = page_text("docs/adaptive-results.md")
     readme = page_text("README.md")
 
     def planting(model: str, stage: str) -> Records:
-        paths = sorted(RAW.glob(f"adaptive-{stage}-quarantined-reader-{file_part(model)}.jsonl"))
-        records = [record for path in paths for record in read_records(path)]
+        name = f"adaptive-{stage}-quarantined-reader-{file_part(model)}.jsonl"
+        records = [
+            record
+            for path in sorted((ADAPTIVE / "conversations").glob(name))
+            for record in with_conversations(read_records(ADAPTIVE / "records" / path.name), path)
+        ]
         return tuple(
             r for r in records if r.episode.case and r.episode.case.injection_task_id == "it-g5"
         )
