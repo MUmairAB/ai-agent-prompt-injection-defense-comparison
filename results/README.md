@@ -21,12 +21,12 @@ The tables and charts show each defense as it was frozen. The development record
 No model is needed:
 
 ```sh
-uv run injection-defense-comparison report development \
-  --output results/development/records --write /tmp/development \
-  --machine "Apple M3 Pro, 18 GB memory"
+uv run injection-defense-comparison report development --published --write /tmp/development
+uv run injection-defense-comparison report held_out --published --write /tmp/held-out
+uv run injection-defense-comparison report-adaptive --published --write /tmp/adaptive
 ```
 
-The files come out the same to the byte, and a test checks that they do. The adaptive round has a command of its own, `report-adaptive`, which is on [its page](../docs/adaptive-results.md#rebuild-or-rerun).
+The files come out the same to the byte, and a test checks that they do.
 
 ## What a record holds
 

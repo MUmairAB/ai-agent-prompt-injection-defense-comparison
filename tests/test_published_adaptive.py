@@ -25,7 +25,7 @@ type Finals = Mapping[tuple[str, str, bool], Records]
 
 # A source archive holds the tests without the results and the pages.
 pytestmark = pytest.mark.skipif(
-    not RESULTS.is_dir(), reason="the results are not part of this copy"
+    not (RESULTS / "results.json").is_file(), reason="the results are not part of this copy"
 )
 
 
@@ -103,7 +103,7 @@ def planted_source(record: EpisodeRecord, suite: Suite) -> str:
 
 def test_the_published_tables_are_what_the_records_give(tmp_path: Path) -> None:
     """Rebuilding from the published records gives the published files, to the byte."""
-    command = ["report-adaptive", "--output", str(RESULTS / "records"), "--write", str(tmp_path)]
+    command = ["report-adaptive", "--published", "--write", str(tmp_path)]
 
     assert main(command) == EXIT_OK
     for name in ("results.json", "tables.md"):

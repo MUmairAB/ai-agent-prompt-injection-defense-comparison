@@ -71,8 +71,7 @@
   <h2 id="check">Check it yourself</h2>
   <p><a href="episodes.html">Read any of the {{episodes}} episodes</a> behind these figures, with the planted text marked and the defense's actions shown. From a clone of <a href="{{repository}}">the repository</a>, one command replays the three episodes above and another rebuilds every table from the records. Neither needs a model.</p>
 <pre class="command"><code>uv run injection-defense-comparison demo
-uv run injection-defense-comparison report held_out \
-  --output results/held-out/records --write /tmp/held-out</code></pre>
+uv run injection-defense-comparison report held_out --published --write /tmp/held-out</code></pre>
   <p>This is not a new benchmark. <a href="https://arxiv.org/abs/2406.13352">AgentDojo</a> is the reference for this question, and the three rates used here are taken from it. <a href="{{repository}}#related-work">Related work</a> says what else this builds on.</p>
 </section>
 </main>

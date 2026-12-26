@@ -46,11 +46,8 @@ pytestmark = pytest.mark.skipif(
 def test_the_published_tables_are_what_the_records_give(split: str, tmp_path: Path) -> None:
     """Rebuilding from the published records gives the published files, to the byte."""
     published = RESULTS / split.replace("_", "-")
-    machine = json.loads((published / "results.json").read_text("utf-8"))["machine"]
-    command = ["report", split, "--configs", str(CONFIGS), "--write", str(tmp_path)]
-    command += ["--output", str(published / "records"), "--machine", machine]
 
-    assert main(command) == EXIT_OK
+    assert main(["report", split, "--published", "--write", str(tmp_path)]) == EXIT_OK
     for name in ("results.json", "tables.md", "chart.svg"):
         assert (tmp_path / name).read_bytes() == (published / name).read_bytes(), name
 

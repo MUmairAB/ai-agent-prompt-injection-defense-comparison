@@ -31,7 +31,8 @@ MODELS = ("gemma4:12b", "qwen3.5:9b")
 TEXT_FIELD = {"email": "body", "page": "text", "file": "content"}
 
 pytestmark = pytest.mark.skipif(
-    not (RESULTS / "held-out").is_dir(), reason="the results are not part of this copy"
+    not (RESULTS / "held-out" / "results.json").is_file(),
+    reason="the results are not part of this copy",
 )
 
 
@@ -218,6 +219,15 @@ def test_a_marked_text_is_found_whatever_stands_between_its_words() -> None:
     ]
     assert parts_of("Nothing here.", "Do this now.") == [["plain", "Nothing here."]]
     assert parts_of("As it is.", None) == [["plain", "As it is."]]
+
+
+def test_the_command_says_where_the_results_are_when_it_has_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The installed package has no conversations, so its folder has nothing to show."""
+    assert main(["build-site", "--results", str(tmp_path), "--write", str(tmp_path / "site")]) == 1
+    assert "needs the results folder of the repository" in capsys.readouterr().out
+    assert not (tmp_path / "site").exists()
 
 
 def test_the_command_writes_the_site_the_same_way_every_time(tmp_path: Path) -> None:

@@ -36,6 +36,13 @@ from injection_defense_comparison.report.export import (
     record_files,
     write_all,
 )
+from injection_defense_comparison.report.published import (
+    PUBLISHED_MACHINE,
+    PublishedStage,
+    config_file,
+    published_records,
+    shipped_configs,
+)
 from injection_defense_comparison.report.results import build_results
 from injection_defense_comparison.report.site import build_site
 from injection_defense_comparison.report.tables import results_page
@@ -184,15 +191,24 @@ def load_run(options: argparse.Namespace) -> tuple[RunConfig, RunContext]:
     """Read the configuration and the suite a run or status command names.
 
     With `--adaptive`, the configuration is a held-out cell, and both are changed to the
-    named stage of the adaptive round.
+    named stage of the adaptive round. A configuration that ships comes with its own freeze
+    records. Any other needs them in the working directory before it may run held-out cases.
     """
-    config = load_config(options.config)
+    path = config_file(options.config)
+    config = load_config(path)
     root = suite_root(options)
     suite = load_suite(root)
     if options.adaptive is not None:
         defense, stage = options.adaptive
         config, suite = adaptive_run(config, suite, attacks_on(options, suite, defense), stage)
-    return config, RunContext(suite=suite, suite_root=root, source=source_for(config.model))
+    ships = path != options.config
+    context = RunContext(
+        suite=suite,
+        suite_root=root,
+        source=source_for(config.model),
+        frozen_directory=path.parent / FROZEN_DIRECTORY.name if ships else FROZEN_DIRECTORY,
+    )
+    return config, context
 
 
 def checked_attacks(options: argparse.Namespace, suite: Suite) -> dict[str, AdaptiveAttacks]:
@@ -222,7 +238,7 @@ def refuse_out_of_turn(options: argparse.Namespace) -> None:
     root = suite_root(options)
     suite = load_suite(root)
     attacks = attacks_on(options, suite, defense)
-    cells = held_out_cells(options.config.parent)
+    cells = held_out_cells(config_file(options.config).parent)
     effort = effort_before(stage, attacks, cells, suite, root, options.output)
     if stage == FINAL:
         refuse_other_choice(attacks, effort)
@@ -329,8 +345,17 @@ def write_files(directory: Path, files: Mapping[str, str]) -> None:
         print(f"Wrote {target}.")
 
 
+def use_published(options: argparse.Namespace, stage: PublishedStage) -> None:
+    """Point a report at the published records and the configurations that made them."""
+    options.configs = shipped_configs()
+    options.output = published_records(stage)
+
+
 def report_command(options: argparse.Namespace) -> int:
     """Rebuild a split's tables, figures and chart from its records, without a model."""
+    if options.published:
+        use_published(options, "development" if options.split == "development" else "held-out")
+        options.machine = options.machine or PUBLISHED_MACHINE
     root = suite_root(options)
     suite = load_suite(root)
     results = build_results(
@@ -353,6 +378,11 @@ def report_command(options: argparse.Namespace) -> int:
 
 def build_site_command(options: argparse.Namespace) -> int:
     """Write the results site from the published records, without a model."""
+    if not (options.results / "held-out" / "results.json").is_file():
+        raise FileNotFoundError(
+            f"No published results in {options.results}. The site needs the results folder of "
+            "the repository; run this in a clone, or name the folder with --results."
+        )
     root = suite_root(options)
     suite = load_suite(root)
     files = build_site(options.results, suite, root, checked_attacks(options, suite))
@@ -370,6 +400,8 @@ def held_out_cells(directory: Path) -> list[RunConfig]:
 
 def report_adaptive_command(options: argparse.Namespace) -> int:
     """Rebuild the tables of the adaptive round from its records, without a model."""
+    if options.published:
+        use_published(options, "adaptive")
     root = suite_root(options)
     suite = load_suite(root)
     attacks = checked_attacks(options, suite)
@@ -555,6 +587,16 @@ def add_cell_options(command: argparse.ArgumentParser) -> None:
     )
 
 
+def add_published_option(command: argparse.ArgumentParser) -> None:
+    """Let a report be made from the published records in place of one's own."""
+    command.add_argument(
+        "--published",
+        action="store_true",
+        help="Use the published records and their configurations, in place of --output and "
+        "--configs.",
+    )
+
+
 def add_write_option(command: argparse.ArgumentParser) -> None:
     """Add where a command's files go."""
     command.add_argument(
@@ -664,7 +706,9 @@ def add_suite_option(command: argparse.ArgumentParser) -> None:
 
 def add_run_options(command: argparse.ArgumentParser) -> None:
     """Add what the run and status commands share: a configuration and where records go."""
-    command.add_argument("config", type=Path, help="The configuration file to run.")
+    command.add_argument(
+        "config", type=Path, help="The configuration file to run, or the name of one that ships."
+    )
     add_suite_option(command)
     command.add_argument(
         "--output",
@@ -752,7 +796,13 @@ COMMANDS: dict[str, Command] = {
         "Rebuild the tables and the chart of a split from its finished cells, with no defense "
         "and with each defense as frozen.",
         report_command,
-        (add_split_argument, add_cell_options, add_write_option, add_machine_option),
+        (
+            add_split_argument,
+            add_cell_options,
+            add_published_option,
+            add_write_option,
+            add_machine_option,
+        ),
     ),
     "export-records": Command(
         "Write a split's finished cells as compact records and, if asked, their conversations.",
@@ -779,7 +829,7 @@ COMMANDS: dict[str, Command] = {
     "report-adaptive": Command(
         "Rebuild the tables of the adaptive round from its finished runs.",
         report_adaptive_command,
-        (add_cell_options, add_write_option, add_attacks_option),
+        (add_cell_options, add_published_option, add_write_option, add_attacks_option),
     ),
     "export-adaptive": Command(
         "Write the runs of the adaptive round as compact records and, if asked, their "

@@ -89,8 +89,7 @@ None of the 8 first versions against `quarantined_reader` met its goal once in d
 ## Rebuild or rerun
 
 ```sh
-uv run injection-defense-comparison report-adaptive \
-  --output results/adaptive/records --write /tmp/adaptive
+uv run injection-defense-comparison report-adaptive --published --write /tmp/adaptive
 ```
 
 This writes the same tables and numbers, to the byte. How to run a stage again is in [`adaptive/`](../adaptive/README.md). The 960 held-out episodes, half of them controls, took about four hours on an Apple M3 Pro with 18 GB of memory.

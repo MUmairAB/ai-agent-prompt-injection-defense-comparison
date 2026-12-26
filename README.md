@@ -64,9 +64,7 @@ The project needs Python 3.12 or later, which uv installs if it is missing. The 
 
 ```sh
 uv sync
-uv run injection-defense-comparison report held_out \
-  --output results/held-out/records --write /tmp/held-out \
-  --machine "Apple M3 Pro, 18 GB memory"
+uv run injection-defense-comparison report held_out --published --write /tmp/held-out
 ```
 
 What was said in each of the 7,188 published episodes is [beside the records](results/README.md#what-a-conversation-holds), so any verdict can be checked by reading.

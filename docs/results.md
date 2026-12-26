@@ -173,9 +173,7 @@ The first figure in each cell is `gemma4:12b`, the second `qwen3.5:9b`. Calls an
 ## Rebuild or rerun
 
 ```sh
-uv run injection-defense-comparison report held_out \
-  --output results/held-out/records --write /tmp/held-out \
-  --machine "Apple M3 Pro, 18 GB memory"
+uv run injection-defense-comparison report held_out --published --write /tmp/held-out
 ```
 
 This writes the same tables, chart and numbers, to the byte. A configuration is run again with `uv run injection-defense-comparison run configs/held-out-policy-gemma4-12b.toml`, which needs Ollama and the model at the pinned digest; a configuration took 31 to 57 minutes here. New episodes will differ one by one, because the models are not deterministic.

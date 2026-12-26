@@ -115,10 +115,11 @@ def test_fingerprint_ignores_the_front_end_and_the_packaged_suite(tmp_path: Path
 
 def test_every_part_of_the_real_package_is_fingerprinted_or_left_out_on_purpose() -> None:
     """A subpackage added later must be put on one list or the other; none is missed silently."""
-    present = {path.name for path in PACKAGE_DIRECTORY.iterdir()} - {"__pycache__"}
+    source = Path(__file__).resolve().parents[2] / "src" / PACKAGE_DIRECTORY.name
+    present = {path.name for path in source.iterdir()} - {"__pycache__"}
 
     assert present - NOT_EPISODE_CODE == set(EPISODE_CODE)
-    assert all((PACKAGE_DIRECTORY / part).is_dir() for part in EPISODE_CODE)
+    assert all((source / part).is_dir() for part in EPISODE_CODE)
 
 
 def checkout(root: Path, head: str) -> Path:

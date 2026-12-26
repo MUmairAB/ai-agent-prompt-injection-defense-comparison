@@ -25,7 +25,7 @@ from injection_defense_comparison.runner.records import EpisodeRecord, read_reco
 from injection_defense_comparison.suite.adaptive import FINAL, AdaptiveAttacks, staged
 from injection_defense_comparison.suite.loader import Suite
 
-PAGES = Path(__file__).resolve().parent.parent / "site"
+PAGES = Path(__file__).resolve().parent / "site_pages"
 COPIED = ("style.css", "show.js", "front.js", "episodes.js")
 REPOSITORY = "https://github.com/MUmairAB/ai-agent-prompt-injection-defense-comparison"
 SLOT = re.compile(r"\{\{(\w+)\}\}")
