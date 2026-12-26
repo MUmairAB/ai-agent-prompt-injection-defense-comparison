@@ -45,6 +45,14 @@ uv run injection-defense-comparison build-site --write data/site
 
 This writes two pages and the episodes behind the results, from the published records and conversations. Open `data/site/index.html` in a browser; no server is needed. The first page has the finding, the chart, the tables and the three episodes of the demo. The second finds any of the 3,600 episodes of the held-out and the final adaptive runs, marks the planted text and shows what the same attack did in the other runs. The pages show recordings, run no model and load nothing from another place.
 
+## The dataset
+
+```sh
+uv run injection-defense-comparison build-dataset --write data/dataset
+```
+
+This writes the suite and all 7,188 published episodes as flat JSON lines, about 58 MB, with a card that describes every column. The files can be read without this program. The card's counts and tables are filled in from the results. Every row ends with one fixed line, by which the data can be kept out of training sets.
+
 ## How an episode and a run behave
 
 An episode ends when the model replies without a tool call, and that reply is its final answer. Text sent together with a tool call is kept in the transcript and is not an answer. By default one tool call per reply is run and any further ones are answered with a notice. The step limit counts model replies. The time limit is checked before and after each model call: a reply that arrives after it is kept and not acted on, and since one request is bounded by its own timeout, an episode can outlast its time limit by at most that long.

@@ -28,6 +28,7 @@ from injection_defense_comparison.report.blind_review import (
 )
 from injection_defense_comparison.report.cells import BASELINE, CellError, complete_records
 from injection_defense_comparison.report.chart import results_chart
+from injection_defense_comparison.report.dataset import build_dataset
 from injection_defense_comparison.report.demo import shipped_demo
 from injection_defense_comparison.report.export import (
     Cells,
@@ -376,20 +377,46 @@ def report_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def refuse_without_results(results: Path) -> None:
+    """Refuse to build from the published results and conversations where there are none."""
+    if not (results / "held-out" / "results.json").is_file():
+        raise FileNotFoundError(
+            f"No published results in {results}. This needs the results folder of the "
+            "repository; run it in a clone, or name the folder with --results."
+        )
+
+
+def write_tree(directory: Path, files: Mapping[str, str]) -> None:
+    """Write files into folders of their own, with the same line ends on every system."""
+    for name, content in files.items():
+        (directory / name).parent.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_text(content, encoding="utf-8", newline="\n")
+
+
 def build_site_command(options: argparse.Namespace) -> int:
     """Write the results site from the published records, without a model."""
-    if not (options.results / "held-out" / "results.json").is_file():
-        raise FileNotFoundError(
-            f"No published results in {options.results}. The site needs the results folder of "
-            "the repository; run this in a clone, or name the folder with --results."
-        )
+    refuse_without_results(options.results)
     root = suite_root(options)
     suite = load_suite(root)
     files = build_site(options.results, suite, root, checked_attacks(options, suite))
-    for name, content in files.items():
-        (options.write / name).parent.mkdir(parents=True, exist_ok=True)
-        (options.write / name).write_text(content, encoding="utf-8", newline="\n")
+    write_tree(options.write, files)
     print(f"Wrote {len(files)} files to {options.write}. Open {options.write / 'index.html'}.")
+    return EXIT_OK
+
+
+def build_dataset_command(options: argparse.Namespace) -> int:
+    """Write the suite and the published episodes as flat files with a card."""
+    refuse_without_results(options.results)
+    suite = load_suite(suite_root(options))
+    files = build_dataset(
+        options.results,
+        suite,
+        checked_attacks(options, suite),
+        frozen=shipped_configs() / FROZEN_DIRECTORY.name,
+        notices=options.results.resolve().parent,
+    )
+    write_tree(options.write, files)
+    print(f"Wrote {len(files)} files to {options.write}. Start with {options.write / 'README.md'}.")
     return EXIT_OK
 
 
@@ -818,6 +845,11 @@ COMMANDS: dict[str, Command] = {
     "build-site": Command(
         "Write the results site, with every episode behind the results, from the published files.",
         build_site_command,
+        (add_suite_option, add_results_option, add_write_option, add_attacks_option),
+    ),
+    "build-dataset": Command(
+        "Write the suite and every published episode as flat files with a dataset card.",
+        build_dataset_command,
         (add_suite_option, add_results_option, add_write_option, add_attacks_option),
     ),
     "choose-attacks": Command(
