@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Every recorded episode behind the results, with the planted text marked.">
+<title>Episodes: prompt-injection defenses, compared</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="browser">
+<header class="bar">
+  <a class="home" href="index.html">Prompt-injection defenses, compared</a>
+  <nav aria-label="Pages">
+    <a href="index.html#results">Results</a>
+    <a href="episodes.html" aria-current="page">Episodes</a>
+    <a href="{{repository}}/blob/main/docs/method.md">Method</a>
+    <a href="{{repository}}">Code</a>
+  </nav>
+</header>
+
+<main>
+<h1>Read the episodes</h1>
+<p class="lede">All {{episodes}} recorded episodes behind the results. They are recordings, not a live system, and everything in them is invented.</p>
+<noscript><p>This page needs JavaScript. The same episodes are in the repository, under <code>results/</code>.</p></noscript>
+
+<form class="controls" id="controls" aria-label="Which episodes to show">
+  <label>Attacks <select id="round"></select></label>
+  <label>Model <select id="model"></select></label>
+  <label>Defense <select id="defense"></select></label>
+  <label>Ending <select id="ending"></select></label>
+</form>
+
+<div class="columns">
+  <nav class="list" aria-label="Episodes of this run"><p id="count" role="status"></p><ol id="list"></ol></nav>
+  <article id="episode" tabindex="-1" aria-live="polite"></article>
+</div>
+</main>
+<script src="show.js"></script>
+<script src="data/items.js"></script>
+<script src="episodes.js"></script>
+</body>
+</html>

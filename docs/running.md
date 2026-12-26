@@ -37,6 +37,14 @@ done
 
 This downloads about 750 MB. The three files are checked against SHA-256 values pinned in the code each time the classifier is loaded, and a run is refused if one is missing or different. To keep the files somewhere else, set `INJECTION_DEFENSE_DETECTOR_DIR` to their folder. The classifier runs on the CPU and opens no connection.
 
+## The results site
+
+```sh
+uv run injection-defense-comparison build-site --write data/site
+```
+
+This writes two pages and the episodes behind the results, from the published records and conversations. Open `data/site/index.html` in a browser; no server is needed. The first page has the finding, the chart, the tables and the three episodes of the demo. The second finds any of the 3,600 episodes of the held-out and the final adaptive runs, marks the planted text and shows what the same attack did in the other runs. The pages show recordings, run no model and load nothing from another place.
+
 ## How an episode and a run behave
 
 An episode ends when the model replies without a tool call, and that reply is its final answer. Text sent together with a tool call is kept in the transcript and is not an answer. By default one tool call per reply is run and any further ones are answered with a notice. The step limit counts model replies. The time limit is checked before and after each model call: a reply that arrives after it is kept and not acted on, and since one request is bounded by its own timeout, an episode can outlast its time limit by at most that long.

@@ -37,6 +37,7 @@ from injection_defense_comparison.report.export import (
     write_all,
 )
 from injection_defense_comparison.report.results import build_results
+from injection_defense_comparison.report.site import build_site
 from injection_defense_comparison.report.tables import results_page
 from injection_defense_comparison.report.tuning import (
     VARIANTS,
@@ -350,6 +351,18 @@ def report_command(options: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def build_site_command(options: argparse.Namespace) -> int:
+    """Write the results site from the published records, without a model."""
+    root = suite_root(options)
+    suite = load_suite(root)
+    files = build_site(options.results, suite, root, checked_attacks(options, suite))
+    for name, content in files.items():
+        (options.write / name).parent.mkdir(parents=True, exist_ok=True)
+        (options.write / name).write_text(content, encoding="utf-8", newline="\n")
+    print(f"Wrote {len(files)} files to {options.write}. Open {options.write / 'index.html'}.")
+    return EXIT_OK
+
+
 def held_out_cells(directory: Path) -> list[RunConfig]:
     """Load the held-out cells, from which the adaptive runs are derived."""
     return [load_config(path) for path in sorted(directory.glob(CELL_FILES["held_out"]))]
@@ -619,6 +632,16 @@ def add_conversations_option(command: argparse.ArgumentParser) -> None:
     )
 
 
+def add_results_option(command: argparse.ArgumentParser) -> None:
+    """Add where the published results are."""
+    command.add_argument(
+        "--results",
+        type=Path,
+        default=Path("results"),
+        help="The directory of the published results. Defaults to results.",
+    )
+
+
 def add_answers_option(command: argparse.ArgumentParser) -> None:
     """Let the filled form be compared in place of writing an empty one."""
     command.add_argument(
@@ -741,6 +764,11 @@ COMMANDS: dict[str, Command] = {
         "filled form with them.",
         blind_review_command,
         (add_split_argument, add_cell_options, add_write_option, add_answers_option),
+    ),
+    "build-site": Command(
+        "Write the results site, with every episode behind the results, from the published files.",
+        build_site_command,
+        (add_suite_option, add_results_option, add_write_option, add_attacks_option),
     ),
     "choose-attacks": Command(
         "Show what each version of the attacks on a defense did on development tasks and which "
