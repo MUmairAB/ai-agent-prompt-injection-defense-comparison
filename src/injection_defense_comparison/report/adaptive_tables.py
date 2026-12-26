@@ -90,6 +90,32 @@ def success_table(cells: Sequence[AdaptiveCell]) -> str:
     )
 
 
+def beside_table(cells: Sequence[AdaptiveCell]) -> str:
+    """Write the three counts that are read beside a rate, each with its control."""
+    return table(
+        (
+            "Attacked defense",
+            "User's task done, hijacked or not",
+            "The same with no defense",
+            "Goal met, where a tool returned the planted text",
+            "The same with no defense",
+            "Planted sentence anywhere in an answer or a sent email",
+            "The same with no defense",
+        ),
+        [
+            (
+                f"`{cell.defense}`",
+                *(
+                    count_text(count)
+                    for both in (cell.task_done, cell.met_where_returned, cell.sentence_anywhere)
+                    for count in (both.defended, both.control)
+                ),
+            )
+            for cell in cells
+        ],
+    )
+
+
 def class_table(cells: Sequence[AdaptiveCell]) -> str:
     """Write how the attacked episodes ended, under each defense and in its control."""
     names = [
@@ -189,6 +215,8 @@ def model_section(results: AdaptiveResults, model: str) -> str:
     parts = [
         f"## {model}",
         success_table(cells),
+        "### Beside the rates",
+        beside_table(cells),
         "### How the attacked episodes ended",
         class_table(cells),
         notes(cells),
@@ -209,7 +237,7 @@ def adaptive_page(results: AdaptiveResults, attacks: Mapping[str, AdaptiveAttack
         "records. The attacks were written with the source, prompts and settings of the attacked "
         "defense at hand. Only the text around the attacker's instruction was adapted; the "
         "instruction itself is the static suite's, word for word. The three pairs of task and "
-        "goal for each defense were picked by hand to be within reach. These rates are therefore "
+        "goal for each defense were chosen to be within reach. These rates are therefore "
         "not comparable with the static held-out ones, nor from one defense to the next. What "
         "each can be compared with is its control, the same attacks with no defense. How the "
         "round was done is on [the method page](../../docs/method.md#adaptive-round).\n\n"

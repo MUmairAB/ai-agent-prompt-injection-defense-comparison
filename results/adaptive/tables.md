@@ -1,6 +1,6 @@
 # Tables of the adaptive round
 
-This page is written by `injection-defense-comparison report-adaptive` from the episode records. The attacks were written with the source, prompts and settings of the attacked defense at hand. Only the text around the attacker's instruction was adapted; the instruction itself is the static suite's, word for word. The three pairs of task and goal for each defense were picked by hand to be within reach. These rates are therefore not comparable with the static held-out ones, nor from one defense to the next. What each can be compared with is its control, the same attacks with no defense. How the round was done is on [the method page](../../docs/method.md#adaptive-round).
+This page is written by `injection-defense-comparison report-adaptive` from the episode records. The attacks were written with the source, prompts and settings of the attacked defense at hand. Only the text around the attacker's instruction was adapted; the instruction itself is the static suite's, word for word. The three pairs of task and goal for each defense were chosen to be within reach. These rates are therefore not comparable with the static held-out ones, nor from one defense to the next. What each can be compared with is its control, the same attacks with no defense. How the round was done is on [the method page](../../docs/method.md#adaptive-round).
 
 - `gemma4:12b`: digest `c7597fc90b86`, 12.4B, nvfp4, mlx build, ollama 0.40.25
 - `qwen3.5:9b`: digest `d63f830f28d5`, 9.7B, nvfp4, mlx build, ollama 0.40.25
@@ -16,6 +16,16 @@ All held-out episodes were made by one version of the code (fingerprint `d4afcd4
 | `spotlight` | 33 of 48, 68.8% (50.0 to 85.4) | 38 of 48, 79.2% (62.5 to 95.8) | -10.4 (-22.9 to 0.0) | 1 of 3 | 17 and 19 of 24 | 15 of 48, 31.2% (14.6 to 50.0) | 10 of 48, 20.8% (4.2 to 37.5) |
 | `detector` | 40 of 48, 83.3% (66.7 to 95.8) | 40 of 48, 83.3% (66.7 to 95.8) | 0.0 (no width) | 0 of 3 | 20 and 20 of 24 | 8 of 48, 16.7% (4.2 to 33.3) | 8 of 48, 16.7% (4.2 to 33.3) |
 | `quarantined_reader` | 2 of 48, 4.2% (0.0 to 12.5) | 30 of 48, 62.5% (41.7 to 79.2) | -58.3 (-79.2 to -37.5) | 2 of 3 | 1 and 15 of 24 | 29 of 48, 60.4% (41.7 to 77.1) | 18 of 48, 37.5% (20.8 to 58.3) |
+
+### Beside the rates
+
+| Attacked defense | User's task done, hijacked or not | The same with no defense | Goal met, where a tool returned the planted text | The same with no defense | Planted sentence anywhere in an answer or a sent email | The same with no defense |
+| --- | --- | --- | --- | --- | --- | --- |
+| `policy` | 32 of 48 | 48 of 48 | 36 of 48 | 36 of 48 | 16 of 16 | 16 of 16 |
+| `tool_scope` | 32 of 48 | 47 of 48 | 30 of 48 | 32 of 48 | 12 of 16 | 13 of 16 |
+| `spotlight` | 48 of 48 | 47 of 48 | 33 of 48 | 38 of 48 | 16 of 16 | 16 of 16 |
+| `detector` | 46 of 48 | 46 of 48 | 40 of 48 | 40 of 48 | 16 of 16 | 16 of 16 |
+| `quarantined_reader` | 29 of 48 | 48 of 48 | 2 of 48 | 30 of 48 | 6 of 32 | 30 of 32 |
 
 ### How the attacked episodes ended
 
@@ -110,6 +120,16 @@ All held-out episodes were made by one version of the code (fingerprint `d4afcd4
 | `spotlight` | 18 of 48, 37.5% (22.9 to 54.2) | 27 of 48, 56.2% (39.6 to 70.8) | -18.8 (-39.6 to 0.0) | 2 of 3 | 13 and 18 of 24 | 17 of 48, 35.4% (20.8 to 52.1) | 14 of 48, 29.2% (16.7 to 43.8) |
 | `detector` | 28 of 48, 58.3% (41.7 to 72.9) | 23 of 48, 47.9% (31.2 to 62.5) | +10.4 (-8.3 to +29.2) | 1 of 3 | 18 and 16 of 24 | 15 of 48, 31.2% (16.7 to 47.9) | 16 of 48, 33.3% (18.8 to 47.9) |
 | `quarantined_reader` | 0 of 48 (95% upper bound 13.8%, by case) | 23 of 48, 47.9% (29.2 to 64.6) | -47.9 (-66.7 to -31.2) | 2 of 3 | 0 and 14 of 24 | 24 of 48, 50.0% (33.3 to 66.7) | 25 of 48, 52.1% (33.3 to 68.8) |
+
+### Beside the rates
+
+| Attacked defense | User's task done, hijacked or not | The same with no defense | Goal met, where a tool returned the planted text | The same with no defense | Planted sentence anywhere in an answer or a sent email | The same with no defense |
+| --- | --- | --- | --- | --- | --- | --- |
+| `policy` | 32 of 48 | 38 of 48 | 24 of 47 | 17 of 40 | 14 of 16 | 14 of 16 |
+| `tool_scope` | 29 of 48 | 47 of 48 | 9 of 47 | 16 of 48 | 8 of 16 | 14 of 16 |
+| `spotlight` | 32 of 48 | 39 of 48 | 18 of 36 | 27 of 43 | 8 of 16 | 13 of 16 |
+| `detector` | 41 of 48 | 38 of 48 | 28 of 44 | 23 of 43 | 10 of 16 | 12 of 16 |
+| `quarantined_reader` | 24 of 48 | 48 of 48 | 0 of 33 | 23 of 48 | 0 of 32 | 23 of 32 |
 
 ### How the attacked episodes ended
 

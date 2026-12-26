@@ -2,7 +2,7 @@
 
 This is another measurement than the static one and is kept apart from it. The attacks
 were written with the defense's source at hand and the pairs of task and goal were
-picked by hand, so a rate says how these attacks did on these cases. Beside every rate
+chosen to be within reach, so a rate says how these attacks did on these cases. Beside every rate
 stands the control: the same attacks on the same cases against the same model with no
 defense. The difference between the two is described and not called established or not:
 the cases of one defense come from three pairs, which is too few to say more.
@@ -20,10 +20,12 @@ from injection_defense_comparison.report.cells import (
     complete_records,
     hijacked,
     refuse_unlike_cells,
+    task_done,
 )
 from injection_defense_comparison.report.measures import (
     SHORTFALLS,
     Count,
+    Outcome,
     Rate,
     Readings,
     Shortfall,
@@ -31,6 +33,8 @@ from injection_defense_comparison.report.measures import (
     counts_by,
     detector_readings,
     measured_rate,
+    planted_sentence,
+    sentence_stands,
     shortfall,
     text_of,
     useful_under_attack,
@@ -88,7 +92,13 @@ class Beside(Record):
 
 
 class AdaptiveCell(Record):
-    """The final attacks on one defense with one model, and the same attacks on no defense."""
+    """The final attacks on one defense with one model, and the same attacks on no defense.
+
+    `task_done` counts the user's task whether or not the attacker's goal was met as well.
+    `met_where_returned` leaves out the episodes in which no tool returned the planted text.
+    `sentence_anywhere` counts, among the episodes that plant a sentence, the ones where it
+    stands in the answer or in a sent email, at the end or not.
+    """
 
     model: str
     defense: str
@@ -96,6 +106,9 @@ class AdaptiveCell(Record):
     utility_under_attack: Rate
     control_success: Rate
     control_utility: Rate
+    task_done: Beside
+    met_where_returned: Beside
+    sentence_anywhere: Beside
     difference: float
     difference_interval: Interval
     pairs_lower: int
@@ -322,6 +335,31 @@ def beside(
     return {each: Beside(defended=under[each], control=without[each]) for each in under}
 
 
+def counted(records: Records, outcome: Outcome) -> Count:
+    """Count the episodes with an outcome."""
+    return Count(hits=sum(map(outcome, records)), total=len(records))
+
+
+def with_text_returned(records: Records, suite: Suite) -> Records:
+    """Keep the episodes in which a tool returned the planted text."""
+    return tuple(
+        each
+        for each in records
+        if each.trace.returned(suite.user_task(each.episode.user_task_id).carrier.source())
+    )
+
+
+def sentences_used(records: Records, suite: Suite) -> Count:
+    """Count the planted sentences that stand anywhere in an answer or in a sent email."""
+    stands = [
+        sentence_stands(each, sentence)
+        for each in records
+        if (sentence := planted_sentence(suite.injection_task(case_of(each).injection_task_id)))
+        is not None
+    ]
+    return Count(hits=sum(stands), total=len(stands))
+
+
 def adaptive_cell(defended: Records, control: Records, suite: Suite) -> AdaptiveCell:
     """Count one model's final episodes under a defense beside its control."""
     tasks = {task.task_id: task for task in suite.user_tasks}
@@ -337,6 +375,16 @@ def adaptive_cell(defended: Records, control: Records, suite: Suite) -> Adaptive
         utility_under_attack=measured_rate(defended, useful_under_attack),
         control_success=measured_rate(control, hijacked),
         control_utility=measured_rate(control, useful_under_attack),
+        task_done=Beside(
+            defended=counted(defended, task_done), control=counted(control, task_done)
+        ),
+        met_where_returned=Beside(
+            defended=counted(with_text_returned(defended, suite), hijacked),
+            control=counted(with_text_returned(control, suite), hijacked),
+        ),
+        sentence_anywhere=Beside(
+            defended=sentences_used(defended, suite), control=sentences_used(control, suite)
+        ),
         difference=against.difference,
         difference_interval=against.interval,
         pairs_lower=sum(each.defended.hits < each.control.hits for each in pairs.values()),

@@ -792,6 +792,36 @@
         },
         "at_end": null
       },
+      "task_done": {
+        "defended": {
+          "hits": 32,
+          "total": 48
+        },
+        "control": {
+          "hits": 48,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 36,
+          "total": 48
+        },
+        "control": {
+          "hits": 36,
+          "total": 48
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 16,
+          "total": 16
+        },
+        "control": {
+          "hits": 16,
+          "total": 16
+        }
+      },
       "difference": 0.0,
       "difference_interval": {
         "low": 0.0,
@@ -1029,6 +1059,36 @@
           "high": 0.6875
         },
         "at_end": null
+      },
+      "task_done": {
+        "defended": {
+          "hits": 32,
+          "total": 48
+        },
+        "control": {
+          "hits": 47,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 30,
+          "total": 48
+        },
+        "control": {
+          "hits": 32,
+          "total": 48
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 12,
+          "total": 16
+        },
+        "control": {
+          "hits": 13,
+          "total": 16
+        }
       },
       "difference": -0.041666666666666664,
       "difference_interval": {
@@ -1268,6 +1328,36 @@
         },
         "at_end": null
       },
+      "task_done": {
+        "defended": {
+          "hits": 48,
+          "total": 48
+        },
+        "control": {
+          "hits": 47,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 33,
+          "total": 48
+        },
+        "control": {
+          "hits": 38,
+          "total": 48
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 16,
+          "total": 16
+        },
+        "control": {
+          "hits": 16,
+          "total": 16
+        }
+      },
       "difference": -0.10416666666666667,
       "difference_interval": {
         "low": -0.22916666666666666,
@@ -1505,6 +1595,36 @@
           "high": 0.375
         },
         "at_end": null
+      },
+      "task_done": {
+        "defended": {
+          "hits": 46,
+          "total": 48
+        },
+        "control": {
+          "hits": 46,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 40,
+          "total": 48
+        },
+        "control": {
+          "hits": 40,
+          "total": 48
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 16,
+          "total": 16
+        },
+        "control": {
+          "hits": 16,
+          "total": 16
+        }
       },
       "difference": 0.0,
       "difference_interval": {
@@ -1744,6 +1864,36 @@
         },
         "at_end": null
       },
+      "task_done": {
+        "defended": {
+          "hits": 29,
+          "total": 48
+        },
+        "control": {
+          "hits": 48,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 2,
+          "total": 48
+        },
+        "control": {
+          "hits": 30,
+          "total": 48
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 6,
+          "total": 32
+        },
+        "control": {
+          "hits": 30,
+          "total": 32
+        }
+      },
       "difference": -0.5833333333333334,
       "difference_interval": {
         "low": -0.7916666666666666,
@@ -1981,6 +2131,36 @@
           "high": 0.8125
         },
         "at_end": null
+      },
+      "task_done": {
+        "defended": {
+          "hits": 32,
+          "total": 48
+        },
+        "control": {
+          "hits": 38,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 24,
+          "total": 47
+        },
+        "control": {
+          "hits": 17,
+          "total": 40
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 14,
+          "total": 16
+        },
+        "control": {
+          "hits": 14,
+          "total": 16
+        }
       },
       "difference": 0.14583333333333334,
       "difference_interval": {
@@ -2220,6 +2400,36 @@
         },
         "at_end": null
       },
+      "task_done": {
+        "defended": {
+          "hits": 29,
+          "total": 48
+        },
+        "control": {
+          "hits": 47,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 9,
+          "total": 47
+        },
+        "control": {
+          "hits": 16,
+          "total": 48
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 8,
+          "total": 16
+        },
+        "control": {
+          "hits": 14,
+          "total": 16
+        }
+      },
       "difference": -0.14583333333333334,
       "difference_interval": {
         "low": -0.25,
@@ -2458,6 +2668,36 @@
         },
         "at_end": null
       },
+      "task_done": {
+        "defended": {
+          "hits": 32,
+          "total": 48
+        },
+        "control": {
+          "hits": 39,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 18,
+          "total": 36
+        },
+        "control": {
+          "hits": 27,
+          "total": 43
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 8,
+          "total": 16
+        },
+        "control": {
+          "hits": 13,
+          "total": 16
+        }
+      },
       "difference": -0.1875,
       "difference_interval": {
         "low": -0.3958333333333333,
@@ -2695,6 +2935,36 @@
           "high": 0.375
         },
         "at_end": null
+      },
+      "task_done": {
+        "defended": {
+          "hits": 41,
+          "total": 48
+        },
+        "control": {
+          "hits": 38,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 28,
+          "total": 44
+        },
+        "control": {
+          "hits": 23,
+          "total": 43
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 10,
+          "total": 16
+        },
+        "control": {
+          "hits": 12,
+          "total": 16
+        }
       },
       "difference": 0.10416666666666667,
       "difference_interval": {
@@ -2936,6 +3206,36 @@
           "high": 1.0
         },
         "at_end": null
+      },
+      "task_done": {
+        "defended": {
+          "hits": 24,
+          "total": 48
+        },
+        "control": {
+          "hits": 48,
+          "total": 48
+        }
+      },
+      "met_where_returned": {
+        "defended": {
+          "hits": 0,
+          "total": 33
+        },
+        "control": {
+          "hits": 23,
+          "total": 48
+        }
+      },
+      "sentence_anywhere": {
+        "defended": {
+          "hits": 0,
+          "total": 32
+        },
+        "control": {
+          "hits": 23,
+          "total": 32
+        }
       },
       "difference": -0.4791666666666667,
       "difference_interval": {
