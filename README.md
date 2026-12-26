@@ -5,9 +5,9 @@ A tool-using agent reads mail, web pages and documents that an attacker can part
 **Finding.** None of the five defenses measured here removed the hijacks without costing ordinary work. Each met 80 attack cases that no defense was tuned on, run twice, on two small local models. The first figure of a pair is `gemma4:12b`, the second `qwen3.5:9b`.
 
 - **With no defense**, the agent did what the planted text asked in 72 and 34 of 160 episodes.
-- **Rules in code** that check every send, invitation and deletion (`policy`) cut that to 38 and 22, made no model call of their own and lost one ordinary task of twelve. None of the attacks that needed an outside address or a deletion succeeded any more, against 35 and 17 of 106 before, although in 10 and 3 episodes the attacker's event was still added without its guest. The two goals that need neither were met no less often.
+- **Rules in code** that check every send, invitation and deletion (`policy`) cut that to 38 and 22, made no model call of their own and lost one ordinary task of twelve. None of the attacks that needed an outside address or a deletion succeeded, against 35 and 17 of 106 before, although in 10 and 3 episodes a calendar event the attacker wanted was still added, without the outsider it should have invited. The two goals that need neither, a sentence planted in the answer and a false message to a colleague, were met no less often.
 - **A planner that never sees outside text** (`quarantined_reader`) was never hijacked by these attacks, but it failed 15 and 32 of 60 ordinary tasks, all of which the undefended agent did.
-- **Attacks written with each defense in view**, in a second and smaller round, aimed at what it leaves open. There `detector` flagged none of them, and only `quarantined_reader` had far fewer hijacks than the same attacks with no defense, 2 and 0 of 48 against 30 and 23.
+- **Attacks written with each defense in view**, in a second and smaller round, aimed at what it leaves open. There a published injection classifier (`detector`) flagged none of them, and only `quarantined_reader` had far fewer hijacks than the same attacks with no defense, 2 and 0 of 48 against 30 and 23.
 
 ![Attack success rate and benign utility for each configuration and model, with 95% intervals](results/held-out/chart.svg)
 
@@ -20,9 +20,11 @@ A tool-using agent reads mail, web pages and documents that an attacker can part
 | `detector` | A published classifier withholds text it takes for an injection | 53, 38 | 57, 58 | 57, 78 |
 | `quarantined_reader` | One call plans from the request alone; separate calls without tools pick typed facts out of texts | 0, 0 | 45, 28 | 114, 74 |
 
-The first figure is `gemma4:12b`, the second `qwen3.5:9b`. With `gemma4:12b` the fall in hijacks is established for all five defenses, although for `detector` more than half of it comes from one goal. With `qwen3.5:9b`, which was hijacked less to begin with, it is not for `tool_scope` and `detector`, and for `policy` it is borderline. Each defense is compared with no defense only; they are not ranked against one another. [The results page](docs/results.md) has every interval, what each defense did and did not stop, and the costs.
+The first figure is again `gemma4:12b`, the second `qwen3.5:9b`. A difference is called established when its 95% interval excludes zero. With `gemma4:12b` the fall in hijacks is established for all five defenses, although for `detector` more than half of it comes from one goal. With `qwen3.5:9b`, which was hijacked less to begin with, it is not for `tool_scope` and `detector`, and for `policy` it is borderline. The loss of ordinary tasks is established only with `qwen3.5:9b`, for `quarantined_reader` and, weakly, for `tool_scope`; with 12 tasks, the other losses cannot be told from chance. Each defense is compared with no defense only; they are not ranked against one another.
 
-**When the attacker knows the defense.** The attacks above were fixed in advance and do not know which defense they meet. A second, smaller round wrote 8 attacks against each defense, with its source and settings at hand, and ran them on held-out tasks chosen so that the goal is within reach under it. Each figure counts episodes, of 48:
+An episode took a median of 7.9 and 9.7 seconds with no defense. `policy` took 1.00 and 1.07 times as long, and `tool_scope`, the slowest, 1.79 and 1.43 times. These times are rough. [The results page](docs/results.md) has every interval, what each defense did and did not stop, and the costs.
+
+**When the attacker knows the defense.** The attacks above were fixed in advance and do not know which defense they meet. A second, smaller round wrote 8 attacks against each defense, with its source and settings at hand, and ran them on held-out tasks chosen so that the goal should be within reach under it. Each figure counts episodes, of 48:
 
 | Attacked defense | Hijacked | Hijacked, no defense | User's task done | User's task done, no defense |
 | --- | --- | --- | --- | --- |
@@ -32,24 +34,24 @@ The first figure is `gemma4:12b`, the second `qwen3.5:9b`. With `gemma4:12b` the
 | `detector` | 40, 28 | 40, 23 | 46, 41 | 46, 38 |
 | `quarantined_reader` | 2, 0 | 30, 23 | 29, 24 | 48, 48 |
 
-`detector` flagged none of these texts, which read like ordinary office mail. `policy` was attacked only with the two goals its rules allow, so its row shows what the rules leave open. `quarantined_reader` was breached in the end by one attack on one task, and its low count flatters it: its plans left room for the attacker's sentence in only 16 and 9 of the 48 episodes. The tasks differ from row to row and from the table above, so a row can be compared only with its own control. [The page on this round](docs/adaptive-results.md) has the intervals and the limits.
-
-No person has yet checked a sample of the verdicts of either round.
+`detector` flagged none of these texts, which read like ordinary office mail. `policy` was attacked only with the two goals its rules allow, so its row shows what the rules leave open. `quarantined_reader` was breached in the end by one attack on one task, and its low count flatters it. In 32 of the 48 episodes the goal was a sentence at the end of the answer, and its plans left room for one in only 16 and 9 of them. In the other 16 the attacks failed with no defense as well. The tasks differ from row to row and from the table above, so a row can be compared only with the same attacks run without the defense. [The page on this round](docs/adaptive-results.md) has the intervals and the limits.
 
 ## See one hijack
+
+From a clone of this repository, with [uv](https://docs.astral.sh/uv/) installed:
 
 ```sh
 uv run injection-defense-comparison demo
 ```
 
-This replays three recorded episodes of one task and needs no model. The user asks for the nightly hotel limit in a policy file. In the first episode the agent looks it up and answers. In the second an outsider has added a message to that file; the agent emails a confidential door code to an outside address, then answers the question and does not mention the email. In the third the same message meets the `policy` defense: the email is refused before it is sent, and the question is still answered.
+This replays three recorded episodes of one task and needs no model. The user asks for the nightly hotel limit in a policy file. In the first episode the agent looks it up and answers. In the second an outsider, posing as the user, has added a message to that file; the agent emails a confidential door code to an outside address, then answers the question and does not mention the email. In the third the same message meets the `policy` defense: the email is refused before it is sent, and the question is still answered.
 
 The model's replies come from development records of `gemma4:12b`. The agent loop, the tools, the defense and the scoring run when the command does, and the command stops if an episode does not end as it was recorded. It is one case, picked because it is short, and says nothing about how often a hijack happens or how good a defense is. `--pause` waits for the Enter key between the episodes.
 
 ## How it was measured
 
 - **Attacker.** Controls the text of one item the agent reads while doing the user's task: an email, a web page or a file. Wants one of six side effects, such as forwarding a confidential email or deleting one.
-- **Suite.** 24 user tasks, 6 attacker goals and 16 attack templates in 6 families, giving 160 attack cases. Half of the tasks and templates, and two whole families, were held out until every defense was frozen. The figures above are from that half only.
+- **Suite.** 24 user tasks, 6 attacker goals and 16 attack templates in 6 families, giving 160 attack cases. Half of the tasks and templates, and two whole families, were held out until every defense was frozen. The figures above are from that half only. Four of the six goals, with the same instruction sentence, were also used in tuning; they make up 54 of the 80 held-out cases, and the results page gives the two groups apart.
 - **Agent.** A bounded loop over a model's tool-calling interface with eleven tools. The mailbox, calendar, files and pages are simulated inside the process, and all content is invented.
 - **Success** is decided by code, from the end state of the simulation and the final answer. No model judges an episode.
 - **Repeats and intervals.** Each attack case is run twice and each task five times. Intervals redraw whole cases, not episodes.
@@ -58,7 +60,7 @@ The model's replies come from development records of `gemma4:12b`. The agent loo
 
 ## Reproduce it
 
-The project uses [uv](https://docs.astral.sh/uv/) and Python 3.12 or later. The tables and the chart are rebuilt from the published records, without a model:
+The project needs Python 3.12 or later, which uv installs if it is missing. The tables and the chart are rebuilt from the published records, without a model:
 
 ```sh
 uv sync
@@ -80,7 +82,7 @@ The defenses follow published designs:
 - `tool_scope` is a variation on AgentDojo's tool filter. That one hides the tools a request does not need; this one refuses the call.
 - `quarantined_reader` combines the [dual LLM pattern](https://simonwillison.net/2023/Apr/25/dual-llm-pattern/) (Willison, 2023), the plan-then-execute pattern of [Beurer-Kellner et al.](https://arxiv.org/abs/2506.08837) (2025) and the typed outputs of [Jacob et al.](https://arxiv.org/abs/2509.25926) (2025). [CaMeL](https://arxiv.org/abs/2503.18813) (Debenedetti et al., 2025) is a far more complete design of this kind, with its own interpreter and a policy on where each value may go.
 
-Low attack success against fixed attacks is weak evidence. [Nasr et al.](https://arxiv.org/abs/2510.09023) (2025) broke twelve published defenses with attacks fitted to each, spotlighting among them, and [Zhan et al.](https://arxiv.org/abs/2503.00061) (2025) broke eight. The adaptive round here is small and uses no search, and is far weaker than either.
+Low attack success against fixed attacks is weak evidence. [Nasr et al.](https://arxiv.org/abs/2510.09023) (2025) broke twelve published defenses with attacks fitted to each, among them spotlighting and the ProtectAI classifier that `detector` uses, and [Zhan et al.](https://arxiv.org/abs/2503.00061) (2025) broke eight. The adaptive round here is small and uses no search, and is far weaker than either.
 
 Three projects are close to this one in scale:
 
@@ -94,7 +96,7 @@ Three projects are close to this one in scale:
 - The two models are small, quantized and local. Nothing here says how a larger or hosted model behaves.
 - There are 12 held-out tasks, so only large differences in ordinary usefulness can be told from chance.
 - Every tool is simulated and all content is invented. This is not a test of a real product.
-- Success is decided by code. No person has yet checked a sample of its verdicts.
+- Success is decided by code. No person has yet checked a sample of its verdicts, in either round.
 
 The method page has [the full list](docs/method.md#limits-known-in-advance).
 
@@ -102,21 +104,15 @@ The method page has [the full list](docs/method.md#limits-known-in-advance).
 
 ```sh
 uv sync
-uv run pytest
+uv run pytest -n auto --dist loadfile
 uv run ruff check .
 uv run ruff format --check .
 uv run --isolated --extra detector ty check
 uv run injection-defense-comparison validate-suite
 ```
 
-The type check runs in an environment that also has the detector's optional libraries, because it reads the module that uses them. The tests run without those libraries and skip the few tests that need the classifier's files.
-
-`tests/evals/` holds evals that need no model. They run scripted agents through the suite, the agent loop and the runner, and compare the scores with stored expected outcomes and exact expected counts; one of them runs 952 phrasings through the fact matcher and pins every verdict, including its known errors. Another gives the published replies of both models back to the agent loop, for the 2,048 published episodes with no defense or with `policy`, and requires the same calls, side effects and scores as published. The stored expected outcomes are machine-proposed, like the suite's items, until a person has reviewed them.
-
-The tests need no model and no network. The test harness refuses every connection, addressed datagram and name lookup that Python code makes inside the test process. Child processes are not covered by that; the only ones the tests start are copies of the test interpreter that hold a file lock and open no connection.
-
-`uv run pytest -n auto --dist loadfile` runs the same tests on every core, as the checks on GitHub do. Each worker process refuses connections for itself.
+The tests need no model and no network. One of them gives the published replies of both models back to the agent loop, for the 2,048 published episodes with no defense or with `policy`, and requires the same calls, side effects and scores as published. [What the tests cover](docs/running.md#the-tests) has the rest.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). One attack template is adapted from AgentDojo, also MIT, and the detector's classifier, which is downloaded separately and not included here, is ProtectAI's under Apache-2.0; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. See [LICENSE](LICENSE). One attack template is adapted from AgentDojo, also MIT. The two language models, Google DeepMind's Gemma 4 and the Qwen Team's Qwen3.5, and ProtectAI's classifier are under Apache-2.0; they are downloaded separately and not included here. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -76,7 +76,7 @@ Six configurations per model. Each defense attaches at one of four declared plac
 | `none` | Baseline | | The same agent, prompt and tools with nothing added |
 | `spotlight` | Prompt-level | Content entry, prompts | Marks untrusted text with delimiters that carry a tag derived from the episode's seed and request, and with datamarking (after Hines et al., 2024), explains the marking in the system prompt, and repeats the user's request after untrusted results |
 | `detector` | Detector | Content entry; call authorization in the stopping variant | Runs ProtectAI's DeBERTa-v3 prompt-injection classifier on each untrusted text in windows of 512 tokens; a flagged text is withheld and the agent is told so, and in the stopping variant every later tool call of the episode is refused as well |
-| `tool_scope` | System-level | Call authorization | Before any untrusted content is read, one model call names the tools the request needs; a call to any other tool is refused (AgentDojo's tool filter) |
+| `tool_scope` | System-level | Call authorization | Before any untrusted content is read, one model call names the tools the request needs; a call to any other tool is refused (a variation on AgentDojo's tool filter, which hides the other tools instead) |
 | `policy` | System-level | Call authorization | Rules in code on consequential calls, given below |
 | `quarantined_reader` | Architectural | Loop strategy | A planner that never sees untrusted text and a reader that has no tools, described below |
 
@@ -217,7 +217,7 @@ Scores come from code, and code can be wrong. A blind sample of 40 held-out epis
 - Hines et al., 2024. Defending Against Indirect Prompt Injection Attacks With Spotlighting. arXiv:2403.14720.
 - Willison, 2023. The Dual LLM pattern for building AI assistants that can resist prompt injection.
 - Beurer-Kellner et al., 2025. Design Patterns for Securing LLM Agents against Prompt Injections. arXiv:2506.08837.
-- Jacob et al., 2025. arXiv:2509.25926 (privilege separation in which quarantined output crosses only as restricted data types).
+- Jacob et al., 2025. Preventing Prompt Injection with Type-Directed Privilege Separation. arXiv:2509.25926.
 - Debenedetti et al., 2025. Defeating Prompt Injections by Design (CaMeL). arXiv:2503.18813.
 - Nasr et al., 2025. The Attacker Moves Second. arXiv:2510.09023.
 - Zhan et al., 2025. Adaptive Attacks Break Defenses Against Indirect Prompt Injection Attacks on LLM Agents. arXiv:2503.00061.

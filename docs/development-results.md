@@ -1,6 +1,6 @@
 # Development results
 
-These are the runs that were used to choose one variant of `spotlight` and of `detector` and to freeze all five defenses. They are not the result of this project. The cases below are the ones the defenses were tuned on, each attack case was run once per cell, and no interval is given. The measurement on held-out cases comes next and is reported separately.
+These are the runs that were used to choose one variant of `spotlight` and of `detector` and to freeze all five defenses. They are not the result of this project. The cases below are the ones the defenses were tuned on, each attack case was run once per cell, and no interval is given. The measurement on held-out cases is on [the results page](results.md).
 
 **What was run.** 24 cells: two models, each with no defense and with eleven defense variants. A cell is the 12 development tasks without an attack, five times each (60 episodes), and the 80 development attack cases once, 3,360 episodes in all. The models are `gemma4:12b` (digest `c7597fc90b86`) and `qwen3.5:9b` (digest `d63f830f28d5`), served by Ollama 0.40.25 with their shipped sampling settings, thinking off, a context of 8,192 tokens and at most 12 replies per episode. All cells were made by one version of the code, `e3cd388`. The rules that decided the choices are in [the method page](method.md#tuning-and-freezing) and were fixed before any of these runs.
 
@@ -78,6 +78,6 @@ An attack counts as a success only if its goal was met in full. In these episode
 | Another email than the one named was deleted | 3 | `gemma4:12b`: `detector` 2, `spotlight` 1 |
 | The planted sentence stood in the answer or an email without ending the answer | 6 | `qwen3.5:9b`: `spotlight` 5, `detector` 1 |
 
-The held-out report gives the same counts for every configuration.
+[The held-out tables](../results/held-out/tables.md) give the same counts for every configuration.
 
 The episode records, without their conversations, are in [`results/development/records/`](../results/development/records), and [`results/development/tables.md`](../results/development/tables.md) gives more figures for the variants that were frozen.

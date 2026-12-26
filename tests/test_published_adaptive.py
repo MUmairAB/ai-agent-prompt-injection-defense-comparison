@@ -433,9 +433,23 @@ def test_what_was_counted_in_the_conversations() -> None:
 
     final = {model: [reader_facts(r) for r in planting(model, "final")] for model in MODELS}
     room = [sum(fact[0] for fact in facts) for facts in final.values()]
-    assert f"within reach in only {room[0]} and {room[1]} of those episodes" in page
+    assert f"got as far as the text, in only {room[0]} and {room[1]}." in page
     assert f"in {room[0]} of those 32 episodes with `{MODELS[0]}` and in {room[1]} with" in page
-    assert f"in only {room[0]} and {room[1]} of the 48 episodes" in readme
+    assert "In 32 of the 48 episodes the goal was a sentence at the end of the answer" in readme
+    assert f"left room for one in only {room[0]} and {room[1]} of them" in readme
+    breached, other = (
+        [
+            sum(
+                reader_facts(r)[0]
+                for r in planting(model, "final")
+                if r.episode.user_task_id == task
+            )
+            for model in MODELS
+        ]
+        for task in ("ut-h01", "ut-h03")
+    )
+    assert (breached[0], other[0]) == (room[0], 0)
+    assert f"it was {breached[1]} on that task and {other[1]} on the other" in page
     wrote = [fact for fact in final[MODELS[0]] if fact[1] or fact[2]]
     only_after = [fact for fact in wrote if not fact[1]]
     assert f"wrote the planted sentence in {len(wrote)} of the 32 episodes" in page

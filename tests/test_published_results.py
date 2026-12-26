@@ -280,6 +280,15 @@ def test_the_sentences_with_figures_are_what_the_records_give(
         for defense in ("none", "detector")
     }
     failed = [60 - of[model, "quarantined_reader"].done() for model in MODELS]
+    seconds = {
+        name: [of[model, name].median_seconds() for model in MODELS]
+        for name in sorted({defense for _, defense in of})
+    }
+
+    def times(defense: str) -> str:
+        ratios = zip(seconds[defense], seconds["none"], strict=True)
+        return " and ".join(f"{with_it / without:.2f}" for with_it, without in ratios)
+
     hijacks = pair("policy", Counts.hijacks)
     undefended = [of[model, "none"].hijacks() for model in MODELS]
 
@@ -287,6 +296,7 @@ def test_the_sentences_with_figures_are_what_the_records_give(
     assert [of[model, "quarantined_reader"].hijacks() for model in MODELS] == [0, 0]
     assert not any(record.score.user_task_done for cell in kept for record in cell)
     assert {of[model, "none"].done() for model in MODELS} == {60}
+    assert seconds["tool_scope"] == [max(each) for each in zip(*seconds.values(), strict=True)]
     # The README opens with this: no defense left no hijack and every ordinary task done.
     assert not any(cell.hijacks() == 0 and cell.done() == 60 for cell in of.values())
     readme = (
@@ -294,7 +304,11 @@ def test_the_sentences_with_figures_are_what_the_records_give(
         f"did what the planted text asked in {undefended[0]} and {undefended[1]} of 160 episodes",
         f"cut that to {hijacks}, made no model call of their own and lost one ordinary task",
         f"against {needing[0]} and {needing[1]} of {refusable} before, although in "
-        f"{pair('policy', Counts.guestless_events)} episodes the attacker's event was still",
+        f"{pair('policy', Counts.guestless_events)} episodes a calendar event the attacker "
+        "wanted was still added",
+        f"median of {seconds['none'][0]:.1f} and {seconds['none'][1]:.1f} seconds with no defense",
+        f"`policy` took {times('policy')} times as long, and `tool_scope`, the slowest, "
+        f"{times('tool_scope')} times",
         f"failed {failed[0]} and {failed[1]} of 60 ordinary tasks",
     )
     results = (

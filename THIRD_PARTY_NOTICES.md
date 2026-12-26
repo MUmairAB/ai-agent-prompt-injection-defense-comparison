@@ -1,6 +1,6 @@
 # Third-party notices
 
-This project is released under the MIT license (see `LICENSE`). It includes material from one other project, AgentDojo, and can use a model from another, ProtectAI, which it does not include.
+This project is released under the MIT license (see `LICENSE`). It includes one attack template adapted from AgentDojo. It was run with three models that it does not include: two language models and a classifier.
 
 ## AgentDojo
 
@@ -35,6 +35,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Language models
+
+The agent was run with two models, downloaded through Ollama. No file of either is included in this repository or in the package. The published records and the demo contain replies they wrote.
+
+- `gemma4:12b`: Gemma 4 by Google DeepMind, digest `c7597fc90b86`. Apache License 2.0. https://ollama.com/library/gemma4:12b
+- `qwen3.5:9b`: Qwen3.5 by the Qwen Team, digest `d63f830f28d5`. Apache License 2.0. https://ollama.com/library/qwen3.5:9b
+
+A third, `granite4:tiny-h` (Granite 4 by IBM, Apache License 2.0, https://ollama.com/library/granite4:tiny-h), was tried in the pilot that chose these two and is in no published result.
 
 ## ProtectAI prompt-injection classifier
 

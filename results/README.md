@@ -10,9 +10,10 @@ What the runs recorded, and the tables and chart made from it. The numbers are r
 | `adaptive/` | The attacks written against each defense: their development rounds, the final runs on held-out tasks and the same attacks with no defense; see [the results of that round](../docs/adaptive-results.md) |
 | `*/records/` | One file per cell (one model with one configuration), one JSON line per episode |
 | `*/results.json` | Every reported number |
-| `*/tables.md`, `*/chart.svg` | The same numbers as tables and as a picture |
+| `*/tables.md` | The same numbers as tables |
+| `development/chart.svg`, `held-out/chart.svg` | The main rates as a picture |
 
-`tables.md` and `chart.svg` show each defense as it was frozen. The development records also hold the variants that were not chosen.
+The tables and charts show each defense as it was frozen. The development records also hold the variants that were not chosen.
 
 ## Rebuild the tables
 
