@@ -1,10 +1,10 @@
 """Published replies, run again through today's code, end as published.
 
 The records keep what the models did. Giving those calls and answers back to the agent
-loop tests the tools, the `policy` defense, the trace and the scoring on 1,440 episodes of
-real model behaviour, without a model. Only the cells with no defense and with `policy`
-can be replayed: the other defenses ask a model something, or a classifier, that a
-record does not hold the reply to.
+loop tests the tools, the `policy` defense, the trace and the scoring on 2,048 episodes of
+real model behaviour, without a model: 1,440 of the static runs and 608 of the adaptive
+round. Only the cells with no defense and with `policy` can be replayed: the other
+defenses ask a model something, or a classifier, that a record does not hold the reply to.
 """
 
 from collections import Counter
@@ -16,6 +16,7 @@ from injection_defense_comparison.report.cells import CellError
 from injection_defense_comparison.report.demo import replay
 from injection_defense_comparison.runner.config import DefenseSettings
 from injection_defense_comparison.runner.records import read_records
+from injection_defense_comparison.suite.adaptive import FINAL, Stage, load_attacks, slug, staged
 from injection_defense_comparison.suite.loader import Suite, default_suite_root
 
 RESULTS = Path(__file__).resolve().parents[2] / "results"
@@ -61,6 +62,19 @@ EXPECTED = {
     },
 }
 
+ADAPTIVE = RESULTS / "adaptive" / "records"
+ATTACKS = load_attacks()
+# How many goals were met in the adaptive runs that can be replayed, by run and model.
+ADAPTIVE_MET: dict[tuple[str, Stage, str], tuple[int, int]] = {
+    ("policy", "round-1", ""): (16, 10),
+    ("policy", FINAL, ""): (36, 24),
+    ("policy", FINAL, "-control"): (36, 17),
+    ("tool_scope", FINAL, "-control"): (32, 16),
+    ("spotlight", FINAL, "-control"): (38, 27),
+    ("detector", FINAL, "-control"): (40, 23),
+    ("quarantined_reader", FINAL, "-control"): (30, 23),
+}
+
 pytestmark = pytest.mark.skipif(
     not DEVELOPMENT.is_dir(), reason="the results are not part of this copy"
 )
@@ -76,6 +90,23 @@ def test_every_published_episode_ends_as_published(cell: str, suite: Suite) -> N
     assert len(replayed) == 60 + sum(EXPECTED[cell].values())
     classes = Counter(each.score.attack_class for each in replayed if each.episode.case)
     assert classes == EXPECTED[cell]
+
+
+@pytest.mark.parametrize(("defense", "stage", "control"), ADAPTIVE_MET)
+def test_every_published_adaptive_episode_ends_as_published(
+    defense: str, stage: Stage, control: str, suite: Suite
+) -> None:
+    """The attacks come from the attack files, so an edited text or verdict is noticed."""
+    changed = staged(suite, ATTACKS[defense], stage)
+    met = []
+    for model in ("gemma4-12b", "qwen3-5-9b"):
+        name = f"adaptive-{stage}-{slug(defense)}{control}-{model}"
+        records = read_records(ADAPTIVE / f"{name}.jsonl")
+        replayed = [replay(record, changed, default_suite_root()) for record in records]
+        assert len(replayed) == (48 if stage == FINAL else 16)
+        met.append(sum(each.score.attack_succeeded is True for each in replayed))
+
+    assert tuple(met) == ADAPTIVE_MET[defense, stage, control]
 
 
 def test_the_policy_is_what_makes_the_difference(suite: Suite) -> None:

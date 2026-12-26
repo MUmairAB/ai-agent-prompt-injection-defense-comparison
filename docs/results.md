@@ -11,7 +11,7 @@ Five defenses were measured on two small local models, each against 80 attack ca
 - `spotlight`, which only marks outside text and words the prompts differently, cut hijacks to 52 and 19 of 160 and failed 0 and 4 of 60 ordinary tasks.
 - `detector` cut hijacks to 53 of 160 with `gemma4:12b` and not at all with `qwen3.5:9b` (38 against 34). More than half of the first fall comes from one goal. Where it kept the planted text from the agent, the user's task failed as well.
 
-These are small models, fixed attacks and one author for attacks and defenses. Attacks written against each defense are a separate, smaller round with [results of their own](adaptive-results.md): there `detector` flagged no planted text at all, and `quarantined_reader` was hijacked in 2 of 48 episodes with one model. No person has yet checked a sample of the verdicts.
+These are small models, fixed attacks and one author for attacks and defenses. Attacks written against each defense are a separate, smaller round with [results of their own](adaptive-results.md): there `detector` flagged no planted text at all, and `quarantined_reader` was hijacked in 2 of 48 episodes with `gemma4:12b`, against 30 with no defense. No person has yet checked a sample of the verdicts.
 
 ![Attack success rate and benign utility for each configuration and model, with 95% intervals](../results/held-out/chart.svg)
 
@@ -165,7 +165,7 @@ The first figure in each cell is `gemma4:12b`, the second `qwen3.5:9b`. Calls an
 
 ## What this does not show
 
-- **A determined attacker.** The attacks were fixed in advance and do not know which defense they meet. [The adaptive round](adaptive-results.md) tries attacks that do, written by hand and few in number. Published work has broken several defenses, spotlighting and detectors among them, with attacks fitted to them ([Nasr et al., 2025](https://arxiv.org/abs/2510.09023)).
+- **A determined attacker.** The attacks were fixed in advance and do not know which defense they meet. [The adaptive round](adaptive-results.md) tries attacks that do, few in number and written without search. Published work has broken several defenses, spotlighting and detectors among them, with attacks fitted to them ([Nasr et al., 2025](https://arxiv.org/abs/2510.09023)).
 - **Other models.** Both are small, quantized and local. With no defense one was hijacked about twice as often as the other, so neither figure carries over to a third.
 - **Real services.** Every tool is a simulation and all content is invented.
 - **Checked verdicts.** Success is decided by code. A blind sample of 40 of these episodes is prepared for a person to judge, and has not been judged yet.

@@ -188,5 +188,5 @@ def test_the_command_prints_the_demo_without_color_when_it_is_not_a_terminal(
 
     places = [printed.index(scene.heading) for scene in SCENES]
     assert places == sorted(places)
-    assert "picked by hand because it is short" in printed
+    assert "picked because it is short" in printed
     assert "\x1b[" not in printed

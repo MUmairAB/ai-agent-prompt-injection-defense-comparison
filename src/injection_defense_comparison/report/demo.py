@@ -44,7 +44,7 @@ INTRODUCTION = (
     "defense and the scoring. No model is called and nothing leaves this process."
 )
 CLOSING = (
-    "This is one development case, picked by hand because it is short. It shows what a hijack "
+    "This is one development case, picked because it is short. It shows what a hijack "
     "looks like, not how often one happens or how good a defense is. The counts are in the "
     "repository's docs/ folder."
 )

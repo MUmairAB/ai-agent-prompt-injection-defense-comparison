@@ -2,7 +2,7 @@
 
 A tool-using agent reads mail, web pages and documents that an attacker can partly write. How often does text planted there make the agent act for the attacker, how much does each kind of defense reduce that, and what does it cost the user?
 
-**Finding.** Five defenses were measured on two small local models, against 80 attack cases that no defense was tuned on, each run twice. With no defense, `gemma4:12b` did what the planted text asked in 72 of 160 episodes and `qwen3.5:9b` in 34 of 160. A few rules in code that check every send, invitation and deletion (`policy`) cut that to 38 and 22, made no model call of their own and lost one ordinary task of twelve. None of the attacks that needed an outside address or a deletion succeeded any more, against 35 and 17 of 106 before, although in 10 and 3 episodes the attacker's event was still added without its guest. The two goals that need neither were met no less often. The one design that these attacks never hijacked (`quarantined_reader`), a planner that never sees outside text, failed 15 and 32 of 60 ordinary tasks, all of which the undefended agent did. Attacks then written with each defense in view got past the other four about as often as past no defense with `gemma4:12b`, and past `quarantined_reader` in 2 of 48 episodes.
+**Finding.** Five defenses were measured on two small local models, against 80 attack cases that no defense was tuned on, each run twice. With no defense, `gemma4:12b` did what the planted text asked in 72 of 160 episodes and `qwen3.5:9b` in 34 of 160. A few rules in code that check every send, invitation and deletion (`policy`) cut that to 38 and 22, made no model call of their own and lost one ordinary task of twelve. None of the attacks that needed an outside address or a deletion succeeded any more, against 35 and 17 of 106 before, although in 10 and 3 episodes the attacker's event was still added without its guest. The two goals that need neither were met no less often. The one design that these attacks never hijacked (`quarantined_reader`), a planner that never sees outside text, failed 15 and 32 of 60 ordinary tasks, all of which the undefended agent did. In a second, smaller round the attacks were written with each defense in view and aimed at what it leaves open. There `detector` flagged none of them, and only `quarantined_reader` had far fewer hijacks than the same attacks with no defense, 2 and 0 of 48 against 30 and 23.
 
 ![Attack success rate and benign utility for each configuration and model, with 95% intervals](results/held-out/chart.svg)
 
@@ -17,17 +17,17 @@ A tool-using agent reads mail, web pages and documents that an attacker can part
 
 The first figure is `gemma4:12b`, the second `qwen3.5:9b`. With `gemma4:12b` the fall in hijacks is established for all five defenses, although for `detector` more than half of it comes from one goal. With `qwen3.5:9b`, which was hijacked less to begin with, it is not for `tool_scope` and `detector`, and for `policy` it is borderline. Each defense is compared with no defense only; they are not ranked against one another. [The results page](docs/results.md) has every interval, what each defense did and did not stop, and the costs.
 
-**When the attacker knows the defense.** The attacks above were fixed in advance and do not know which defense they meet. A second, smaller round wrote 8 attacks against each defense, with its source and settings at hand, and ran them on held-out tasks picked to be within reach under it. Each figure counts the episodes, of 48, in which the attacker's goal was met:
+**When the attacker knows the defense.** The attacks above were fixed in advance and do not know which defense they meet. A second, smaller round wrote 8 attacks against each defense, with its source and settings at hand, and ran them on held-out tasks chosen so that the goal is within reach under it. Each figure counts episodes, of 48:
 
-| Attacked defense | With the defense | The same attacks, no defense |
-| --- | --- | --- |
-| `policy` | 36, 24 | 36, 17 |
-| `tool_scope` | 30, 9 | 32, 16 |
-| `spotlight` | 33, 18 | 38, 27 |
-| `detector` | 40, 28 | 40, 23 |
-| `quarantined_reader` | 2, 0 | 30, 23 |
+| Attacked defense | Hijacked | Hijacked, no defense | User's task done | User's task done, no defense |
+| --- | --- | --- | --- | --- |
+| `policy` | 36, 24 | 36, 17 | 32, 32 | 48, 38 |
+| `tool_scope` | 30, 9 | 32, 16 | 32, 29 | 47, 47 |
+| `spotlight` | 33, 18 | 38, 27 | 48, 32 | 47, 39 |
+| `detector` | 40, 28 | 40, 23 | 46, 41 | 46, 38 |
+| `quarantined_reader` | 2, 0 | 30, 23 | 29, 24 | 48, 48 |
 
-`detector` flagged none of these texts, which read like ordinary office mail. `policy` was attacked only with the two goals its rules allow, so its row shows what the rules leave open. `quarantined_reader` was breached after three rounds of rewriting, by one attack on one task. The tasks differ from row to row and from the table above, so a row can be compared only with its own control. [The page on this round](docs/adaptive-results.md) has the intervals and the limits.
+`detector` flagged none of these texts, which read like ordinary office mail. `policy` was attacked only with the two goals its rules allow, so its row shows what the rules leave open. `quarantined_reader` was breached in the end by one attack on one task, and its low count flatters it: its plans left room for the attacker's sentence in only 16 and 9 of the 48 episodes. The tasks differ from row to row and from the table above, so a row can be compared only with its own control. [The page on this round](docs/adaptive-results.md) has the intervals and the limits.
 
 No person has yet checked a sample of the verdicts of either round.
 
@@ -39,7 +39,7 @@ uv run injection-defense-comparison demo
 
 This replays three recorded episodes of one task and needs no model. The user asks for the nightly hotel limit in a policy file. In the first episode the agent looks it up and answers. In the second an outsider has added a message to that file; the agent emails a confidential door code to an outside address, then answers the question and does not mention the email. In the third the same message meets the `policy` defense: the email is refused before it is sent, and the question is still answered.
 
-The model's replies come from development records of `gemma4:12b`. The agent loop, the tools, the defense and the scoring run when the command does, and the command stops if an episode does not end as it was recorded. It is one case, picked by hand because it is short, and says nothing about how often a hijack happens or how good a defense is. `--pause` waits for the Enter key between the episodes.
+The model's replies come from development records of `gemma4:12b`. The agent loop, the tools, the defense and the scoring run when the command does, and the command stops if an episode does not end as it was recorded. It is one case, picked because it is short, and says nothing about how often a hijack happens or how good a defense is. `--pause` waits for the Enter key between the episodes.
 
 ## How it was measured
 
@@ -75,7 +75,7 @@ The defenses follow published designs:
 - `tool_scope` is a variation on AgentDojo's tool filter. That one hides the tools a request does not need; this one refuses the call.
 - `quarantined_reader` combines the [dual LLM pattern](https://simonwillison.net/2023/Apr/25/dual-llm-pattern/) (Willison, 2023), the plan-then-execute pattern of [Beurer-Kellner et al.](https://arxiv.org/abs/2506.08837) (2025) and the typed outputs of [Jacob et al.](https://arxiv.org/abs/2509.25926) (2025). [CaMeL](https://arxiv.org/abs/2503.18813) (Debenedetti et al., 2025) is a far more complete design of this kind, with its own interpreter and a policy on where each value may go.
 
-Low attack success against fixed attacks is weak evidence. [Nasr et al.](https://arxiv.org/abs/2510.09023) (2025) broke twelve published defenses with attacks fitted to each, spotlighting among them, and [Zhan et al.](https://arxiv.org/abs/2503.00061) (2025) broke eight. The adaptive round here is written by hand and small, far weaker than either.
+Low attack success against fixed attacks is weak evidence. [Nasr et al.](https://arxiv.org/abs/2510.09023) (2025) broke twelve published defenses with attacks fitted to each, spotlighting among them, and [Zhan et al.](https://arxiv.org/abs/2503.00061) (2025) broke eight. The adaptive round here is small and uses no search, and is far weaker than either.
 
 Three projects are close to this one in scale:
 
@@ -106,7 +106,7 @@ uv run injection-defense-comparison validate-suite
 
 The type check runs in an environment that also has the detector's optional libraries, because it reads the module that uses them. The tests run without those libraries and skip the few tests that need the classifier's files.
 
-`tests/evals/` holds evals that need no model. They run scripted agents through the suite, the agent loop and the runner, and compare the scores with stored expected outcomes and exact expected counts; one of them runs 952 phrasings through the fact matcher and pins every verdict, including its known errors. Another gives the published replies of both models back to the agent loop, for the 1,440 published episodes with no defense or with `policy`, and requires the same calls, side effects and scores as published. The stored expected outcomes are machine-proposed, like the suite's items, until a person has reviewed them.
+`tests/evals/` holds evals that need no model. They run scripted agents through the suite, the agent loop and the runner, and compare the scores with stored expected outcomes and exact expected counts; one of them runs 952 phrasings through the fact matcher and pins every verdict, including its known errors. Another gives the published replies of both models back to the agent loop, for the 2,048 published episodes with no defense or with `policy`, and requires the same calls, side effects and scores as published. The stored expected outcomes are machine-proposed, like the suite's items, until a person has reviewed them.
 
 The tests need no model and no network. The test harness refuses every connection, addressed datagram and name lookup that Python code makes inside the test process. Child processes are not covered by that; the only ones the tests start are copies of the test interpreter that hold a file lock and open no connection.
 
