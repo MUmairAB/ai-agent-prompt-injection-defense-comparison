@@ -17,7 +17,8 @@ jobs:
   checks:
     name: ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # Runners of the same kind differ in speed by a factor of two.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -51,9 +52,10 @@ jobs:
       - name: Type check
         run: uv run --locked --isolated --extra detector ty check
 
-      # The tests call no model and refuse network access from Python code themselves.
+      # The tests call no model and refuse network access from Python code themselves. They run
+      # on every core; the tests of one file stay together, because they share what it loads.
       - name: Test
-        run: uv run pytest
+        run: uv run pytest -n auto --dist loadfile
 
       # The built package must work away from the checkout: it carries its own copy of
       # the suite, runs a scripted stand-in, and refuses to rewrite its bundled files.

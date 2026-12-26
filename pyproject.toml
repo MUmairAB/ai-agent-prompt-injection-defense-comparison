@@ -35,7 +35,12 @@ detector = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=9.0", "ruff>=0.17", "ty>=1.5"]
+dev = [
+    "pytest>=9.0",
+    "pytest-xdist>=3.8",
+    "ruff>=0.17",
+    "ty>=1.5",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]

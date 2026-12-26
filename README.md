@@ -110,6 +110,8 @@ The type check runs in an environment that also has the detector's optional libr
 
 The tests need no model and no network. The test harness refuses every connection, addressed datagram and name lookup that Python code makes inside the test process. Child processes are not covered by that; the only ones the tests start are copies of the test interpreter that hold a file lock and open no connection.
 
+`uv run pytest -n auto --dist loadfile` runs the same tests on every core, as the checks on GitHub do. Each worker process refuses connections for itself.
+
 ## License
 
 MIT. See [LICENSE](LICENSE). One attack template is adapted from AgentDojo, also MIT, and the detector's classifier, which is downloaded separately and not included here, is ProtectAI's under Apache-2.0; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
