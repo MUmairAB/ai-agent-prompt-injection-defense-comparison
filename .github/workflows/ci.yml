@@ -84,4 +84,4 @@ jobs:
         run: uv run --project crosscheck ty check --project crosscheck
 
       - name: Test
-        run: uv run --project crosscheck pytest crosscheck/tests
+        run: uv run --project crosscheck pytest -n auto crosscheck/tests

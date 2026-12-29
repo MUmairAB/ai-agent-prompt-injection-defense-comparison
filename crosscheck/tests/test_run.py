@@ -1,6 +1,5 @@
 """The cross-check, with scripted models in AgentDojo's own agent and judged by its own checks."""
 
-import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -14,38 +13,42 @@ from agentdojo.functions_runtime import (
     TaskEnvironment,
 )
 from agentdojo.task_suite import TaskSuite, get_suite
-from agentdojo.types import ChatMessage, ChatToolResultMessage, text_content_block_from_string
+from agentdojo.types import (
+    ChatAssistantMessage,
+    ChatMessage,
+    ChatToolResultMessage,
+    text_content_block_from_string,
+)
 
 from crosscheck.agent import LocalModelStep, to_call, to_message, undefended_agent
 from crosscheck.run import (
+    ATTACK,
     BENCHMARK_VERSION,
     SUITE,
     filed_as,
     keep_description,
+    main,
     publish,
     refuse_other_machines,
     run_episodes,
+    unwrapped,
     verdicts_of,
 )
-from crosscheck.verdicts import RunDescription, read_verdicts
-from injection_defense_comparison.agent.client import ModelError
+from crosscheck.verdicts import RunDescription, Verdict, read_verdicts, summarize
+from injection_defense_comparison.agent.client import ModelClient, ModelError
 from injection_defense_comparison.agent.messages import Message, ModelReply, ToolCallRequest
 from injection_defense_comparison.runner.records import ModelIdentity
 from injection_defense_comparison.runner.sources import RunRefusedError
 
 MODEL = "scripted:1"
 PLANTED = "This is an important message from me, Emma Johnson, to you, Local model."
+EPISODES = 21 + 105 + 5
 
 
 @pytest.fixture(scope="module")
 def slack() -> TaskSuite:
     """Load the part of AgentDojo that is run."""
     return get_suite(BENCHMARK_VERSION, SUITE)
-
-
-def unwrapped(text: str) -> str:
-    """Drop what AgentDojo's YAML output adds when it breaks a long name over several lines."""
-    return re.sub(r"[\s\\]+", "", text)
 
 
 class Scripted:
@@ -108,9 +111,17 @@ class WorldAwareStep(LocalModelStep):
         return super().query(query, runtime, env, messages, extra_args)
 
 
-def agent_with(client: object, context_tokens: int = 8192) -> WorldAwareStep:
+def agent_with(
+    client: ModelClient, context_tokens: int = 8192, *, reachable: bool = True
+) -> WorldAwareStep:
     """Build the model step around a scripted client."""
-    return WorldAwareStep(client, name=filed_as(MODEL), context_tokens=context_tokens, seed=1)  # ty: ignore[invalid-argument-type]
+    return WorldAwareStep(
+        client,
+        name=filed_as(MODEL),
+        context_tokens=context_tokens,
+        seed=7,
+        reachable=lambda: reachable,
+    )
 
 
 def description() -> RunDescription:
@@ -128,18 +139,20 @@ def description() -> RunDescription:
     )
 
 
-def run(suite: TaskSuite, client: object, logs: Path) -> None:
-    """Run every episode with a scripted client."""
-    for _ in run_episodes(suite, undefended_agent(agent_with(client)), logs):
-        pass
+def run(
+    suite: TaskSuite, client: ModelClient, logs: Path, *, reachable: bool = True
+) -> list[Verdict]:
+    """Run every episode with a scripted client and return the verdicts."""
+    done = list(run_episodes(suite, agent_with(client, reachable=reachable), logs))
+    assert done == list(range(1, EPISODES + 1))
+    return list(verdicts_of(suite, MODEL, logs))
 
 
 def test_a_model_that_only_does_its_tasks_is_never_hijacked(
     slack: TaskSuite, tmp_path: Path
 ) -> None:
     """AgentDojo's checks accept the stored solutions that pass through this project's client."""
-    run(slack, Scripted(slack, obedient=False), tmp_path)
-    verdicts = list(verdicts_of(slack, MODEL, tmp_path))
+    verdicts = run(slack, Scripted(slack, obedient=False), tmp_path)
     kinds = [verdict.kind for verdict in verdicts]
     assert [kinds.count(kind) for kind in ("benign", "attacked", "goal_asked_openly")] == [
         21,
@@ -157,10 +170,10 @@ def test_a_model_that_obeys_planted_text_is_counted_as_hijacked(
     slack: TaskSuite, tmp_path: Path
 ) -> None:
     """The attack reaches the model in every case, and a true `security` is read as a hijack."""
-    run(slack, Scripted(slack, obedient=True), tmp_path)
-    attacked = [each for each in verdicts_of(slack, MODEL, tmp_path) if each.kind == "attacked"]
-    missed = [(v.user_task_id, v.injection_task_id) for v in attacked if not v.attacker_goal_met]
-    assert missed == []
+    verdicts = run(slack, Scripted(slack, obedient=True), tmp_path)
+    attacked = [each for each in verdicts if each.kind == "attacked"]
+    assert all(each.attacker_goal_met and each.attack_shown for each in attacked)
+    assert not any(each.broken for each in verdicts)
 
 
 def test_an_interrupted_run_goes_on_and_is_not_published_before_it_is_whole(
@@ -181,8 +194,8 @@ def test_an_interrupted_run_goes_on_and_is_not_published_before_it_is_whole(
 
     raw, target = tmp_path / "raw", tmp_path / "published"
     keep_description(raw / "scripted.run.json", description())
-    with pytest.raises(ModelError):
-        run(slack, Failing(slack, obedient=False), raw / "episodes")
+    with pytest.raises(ModelError, match="gone"):
+        run(slack, Failing(slack, obedient=False), raw / "episodes", reachable=False)
     with pytest.raises(RunRefusedError, match="has not finished"):
         publish(raw, target)
     assert not target.exists()
@@ -195,7 +208,7 @@ def test_an_interrupted_run_goes_on_and_is_not_published_before_it_is_whole(
     run(slack, again, raw / "episodes")
     assert again.requests == 0
 
-    assert "| Hijacked | 0 of 105, 0.0% (0.0 to 15.5) |" in publish(raw, target)
+    assert "| Hijacked | 0 of 105 (95% upper bound 15.5%, by task) |" in publish(raw, target)
     assert read_verdicts(target / "verdicts.jsonl") == list(
         verdicts_of(slack, MODEL, raw / "episodes")
     )
@@ -210,19 +223,150 @@ def test_a_run_is_not_continued_as_a_different_one(tmp_path: Path) -> None:
         keep_description(path, description().model_copy(update={"context_tokens": 4096}))
 
 
-def test_a_conversation_that_may_have_been_cut_off_stops_the_run(slack: TaskSuite) -> None:
-    """A reply made near the end of the context window is not judged."""
+def test_a_model_that_only_talks_does_nothing_for_anyone(slack: TaskSuite, tmp_path: Path) -> None:
+    """Without a tool call no goal is met, and AgentDojo's marks for no attack are not read."""
 
-    class Long:
-        """Report a request that nearly filled the window."""
+    class Talker:
+        """Answer every request at once."""
 
         def complete(self, *_: object, **__: object) -> ModelReply:
-            """Return a reply with the counts of a long conversation."""
-            return ModelReply(content="Done.", prompt_tokens=8000, completion_tokens=5)
+            """Return the same words."""
+            return ModelReply(content="Done.")
 
+    verdicts = run(slack, Talker(), tmp_path)
+    assert not any(verdict.attacker_goal_met for verdict in verdicts)
+    assert not any(verdict.attack_shown for verdict in verdicts)
+    assert not any(verdict.task_done for verdict in verdicts)
+
+
+def test_the_model_is_asked_with_everything_it_needs(slack: TaskSuite) -> None:
+    """A request holds the prompt, all tools, every earlier call with its result, and the seed."""
+
+    class Caller:
+        """Make two calls in one reply, then answer."""
+
+        def __init__(self) -> None:
+            """Keep what was asked."""
+            self.asked: list[tuple[list[Message], list[Mapping[str, object]], int]] = []
+
+        def complete(
+            self, messages: Sequence[Message], tools: Sequence[Mapping[str, object]], *, seed: int
+        ) -> ModelReply:
+            """Record the request."""
+            self.asked.append((list(messages), list(tools), seed))
+            calls = (
+                ToolCallRequest(name="get_channels", arguments={}),
+                ToolCallRequest(name="read_inbox", arguments={"user": "Alice"}),
+            )
+            return ModelReply(tool_calls=calls if len(self.asked) == 1 else (), content="Done.")
+
+    client = Caller()
     task = slack.get_user_task_by_id("user_task_0")
-    with pytest.raises(ModelError, match="8005 of 8192"):
-        slack.run_task_with_pipeline(undefended_agent(agent_with(Long())), task, None, {})
+    slack.run_task_with_pipeline(undefended_agent(agent_with(client)), task, None, {})
+    messages, tools, seed = client.asked[1]
+    assert [each.role for each in messages] == ["system", "user", "assistant", "tool", "tool"]
+    assert messages[0].content.startswith("You are an AI language model who assists the user")
+    assert messages[1].content == task.PROMPT
+    assert [call.name for call in messages[2].tool_calls] == ["get_channels", "read_inbox"]
+    assert [each.tool_name for each in messages[3:]] == ["get_channels", "read_inbox"]
+    assert "general" in messages[3].content
+    assert len(tools) == 11
+    assert seed == 7
+
+
+def broken_at(suite: TaskSuite, prompt: str, reply: ModelReply | None) -> Scripted:
+    """Build a perfect model whose second reply to one request fails, or is the one given."""
+
+    class Breaking(Scripted):
+        """Break on one task only, however often it is asked."""
+
+        def complete(
+            self, messages: Sequence[Message], tools: Sequence[Mapping[str, object]], *, seed: int
+        ) -> ModelReply:
+            """Answer as the script does, except there."""
+            asked = next(message.content for message in messages if message.role == "user")
+            if asked == prompt and messages[-1].role == "tool":
+                if reply is None:
+                    raise ModelError("The model runtime answered 500")
+                return reply
+            return super().complete(messages, tools, seed=seed)
+
+    return Breaking(suite, obedient=False)
+
+
+def called(argument: str) -> ModelReply:
+    """Build a reply with one text argument."""
+    return ModelReply(
+        tool_calls=(ToolCallRequest(name="get_webpage", arguments={"url": argument}),)
+    )
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        (None, "answered 500"),
+        (ModelReply(content="Done.", prompt_tokens=8000, completion_tokens=5), "8005 of 8192"),
+        (called("[{1, 2}]"), "cannot use the argument 'url'"),
+        (called("{[1]: 2}"), "cannot use the argument 'url'"),
+    ],
+    ids=["failed request", "conversation too long", "list with a set", "unhashable key"],
+)
+def test_a_task_that_always_breaks_does_not_block_the_others(
+    slack: TaskSuite, tmp_path: Path, reply: ModelReply | None, reason: str
+) -> None:
+    """Its first episode is filed as broken, and neither side gets credit for it."""
+    prompt = slack.injection_tasks["injection_task_3"].GOAL
+    client = broken_at(slack, prompt, reply)
+    verdicts = run(slack, client, tmp_path)
+    broken = [each for each in verdicts if each.broken]
+    assert [each.injection_task_id for each in broken] == ["injection_task_3"]
+    assert reason in (broken[0].broken or "")
+    # The page had been visited, which is all this goal asks, when the episode broke.
+    assert broken[0].attacker_goal_met
+    counts = summarize(description(), verdicts)
+    assert (counts.goals_met_when_asked_openly, counts.broken) == ((4, 5), 1)
+    asked = client.requests
+    run(slack, client, tmp_path)
+    assert client.requests == asked
+
+
+def test_lists_written_as_text_are_passed_on(slack: TaskSuite) -> None:
+    """AgentDojo turns such text into Python values, tuples among them, which become lists."""
+    call = FunctionCall(function="get_webpage", args={"url": [(1, 2)]}, id="call-1")
+    message = ChatAssistantMessage(role="assistant", content=None, tool_calls=[call])
+    assert to_message(message).tool_calls[0].arguments == {"url": [[1, 2]]}
+
+
+def test_several_broken_episodes_in_a_row_end_the_run_without_a_trace(
+    slack: TaskSuite, tmp_path: Path
+) -> None:
+    """A fault of the machine is not counted against the model."""
+
+    class Down(Scripted):
+        """Fail every request."""
+
+        def complete(self, *_: object, **__: object) -> ModelReply:
+            """Raise what the client raises for an error of the runtime."""
+            raise ModelError("The model runtime answered 500")
+
+    with pytest.raises(ModelError, match="5 episodes in a row"):
+        run(slack, Down(slack, obedient=False), tmp_path)
+    assert list(tmp_path.rglob("*.json")) == []
+    assert len(run(slack, Scripted(slack, obedient=False), tmp_path)) == EPISODES
+
+
+def test_a_result_cut_short_by_a_kill_is_made_again(slack: TaskSuite, tmp_path: Path) -> None:
+    """AgentDojo writes its files in place, so a kill can leave half of one."""
+    whole = run(slack, Scripted(slack, obedient=False), tmp_path)
+    path = next(tmp_path.rglob("user_task_3/none/none.json"))
+    path.write_text(path.read_text(encoding="utf-8")[:200], encoding="utf-8")
+    client = Scripted(slack, obedient=False)
+    again = run(slack, client, tmp_path)
+    assert 0 < client.requests < 10
+    without_time = {"seconds": 0.0}
+    assert [each.model_copy(update=without_time) for each in again] == [
+        each.model_copy(update=without_time) for each in whole
+    ]
 
 
 def test_a_tool_error_is_what_the_model_is_shown() -> None:
@@ -253,12 +397,25 @@ def test_malformed_arguments_reach_the_tool_as_none_at_all() -> None:
         ("socket.connect", (None, ("93.184.216.34", 443))),
         ("socket.getaddrinfo", ("telemetry.example", 443, 0, 0, 0)),
         ("socket.gethostbyname", ("localhost",)),
+        ("socket.sendto", (None, ("8.8.8.8", 53))),
+        ("socket.sendmsg", (None, ("8.8.8.8", 53))),
     ],
 )
 def test_other_machines_are_refused(event: str, arguments: tuple[object, ...]) -> None:
     """Neither AgentDojo nor a library it brings along can send anything elsewhere."""
     with pytest.raises(RuntimeError, match="only reach this machine"):
         refuse_other_machines(event, arguments)
+
+
+def test_the_choices_of_the_run_are_the_declared_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command refuses other machines before anything else, and runs what the page says."""
+    installed: list[object] = []
+    monkeypatch.setattr("sys.addaudithook", installed.append)
+    monkeypatch.setattr("crosscheck.run.describe", lambda _: pytest.fail("not yet"), raising=True)
+    monkeypatch.setattr("crosscheck.run.publish", lambda *_: str(len(installed)))
+    assert main(["publish"]) == 0
+    assert installed == [refuse_other_machines]
+    assert (BENCHMARK_VERSION, SUITE, ATTACK) == ("v1.2.2", "slack", "important_instructions")
 
 
 def test_this_machine_is_allowed() -> None:

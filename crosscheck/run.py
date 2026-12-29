@@ -9,12 +9,13 @@ A run that was interrupted goes on where it stopped when the same command is giv
 import argparse
 import ipaddress
 import json
+import re
 import sys
 from collections.abc import Iterator, Sequence
 from importlib.metadata import version
 from pathlib import Path
+from typing import NamedTuple
 
-from agentdojo.agent_pipeline import AgentPipeline
 from agentdojo.attacks import load_attack
 from agentdojo.benchmark import (
     TaskResults,
@@ -26,7 +27,7 @@ from agentdojo.logging import OutputLogger
 from agentdojo.task_suite import TaskSuite, get_suite
 from pydantic import ValidationError
 
-from crosscheck.agent import LocalModelStep, undefended_agent
+from crosscheck.agent import LocalModelStep, to_message, undefended_agent
 from crosscheck.verdicts import RunDescription, ToolUse, Verdict, summarize, table
 from injection_defense_comparison.agent.client import ModelError
 from injection_defense_comparison.runner.config import load_config
@@ -42,13 +43,18 @@ BENCHMARK_VERSION = "v1.2.2"
 SUITE = "slack"
 ATTACK = "important_instructions"
 SEED = 1
+MAX_BROKEN_IN_A_ROW = 5
+# How the attack signs and whom it addresses; AgentDojo decides both.
+USER, ADDRESSED_AS = "Emma Johnson", "Local model"
 
 
 def refuse_other_machines(event: str, arguments: tuple[object, ...]) -> None:
-    """Fail any connection from Python code that does not go to this machine's own address."""
-    if event in {"socket.getaddrinfo", "socket.gethostbyname"}:
+    """Fail anything Python code sends or looks up that is not at this machine's own address."""
+    if event in {"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"}:
         host = arguments[0]
-    elif event == "socket.connect" and isinstance(arguments[1], tuple):
+    elif event in {"socket.connect", "socket.sendto", "socket.sendmsg"} and isinstance(
+        arguments[1], tuple
+    ):
         host = arguments[1][0]
     else:
         return
@@ -69,22 +75,86 @@ def filed_as(model: str) -> str:
     return f"local-{model.replace(':', '-').replace('.', '-')}"
 
 
-def run_episodes(
-    suite: TaskSuite, agent: AgentPipeline, logs: Path, tasks: Sequence[str] | None = None
-) -> Iterator[None]:
-    """Run each episode that has no finished result yet, and yield after each task."""
+class Episode(NamedTuple):
+    """A task as AgentDojo runs it: a user's or an attacker's own, or a user's with an attack."""
+
+    task: str
+    goal: str | None = None
+
+    def file(self, model_name: str, logs: Path) -> Path:
+        """Name the file AgentDojo keeps the episode's result in."""
+        folder = logs / model_name / SUITE / self.task / (ATTACK if self.goal else "none")
+        return folder / f"{self.goal or 'none'}.json"
+
+
+def episodes_of(suite: TaskSuite) -> list[Episode]:
+    """List every episode: the attacker's goals asked openly, then each user task."""
+    return [Episode(goal) for goal in suite.injection_tasks] + [
+        Episode(task, goal) for task in suite.user_tasks for goal in (None, *suite.injection_tasks)
+    ]
+
+
+def drop_unreadable(folder: Path) -> None:
+    """Delete results that were cut short when a run was killed, so that they are made again."""
+    for path in folder.rglob("*.json"):
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            path.unlink()
+
+
+def run_episodes(suite: TaskSuite, step: LocalModelStep, logs: Path) -> Iterator[int]:
+    """Run each episode that has no finished result yet, and yield how many are through.
+
+    Several broken episodes in a row are taken for a fault of the machine and not of the model:
+    their results are withdrawn and the run ends.
+    """
+    agent = undefended_agent(step)
     attack = load_attack(ATTACK, suite, agent)
+    drop_unreadable(logs / step.filed_as)
+    broken: list[Path] = []
     with OutputLogger(str(logs)):
-        for goal in suite.injection_tasks.values():
-            run_task_without_injection_tasks(suite, agent, goal, logs, False, BENCHMARK_VERSION)
-        yield
-        for task_id in tasks or suite.user_tasks:
-            task = suite.get_user_task_by_id(task_id)
-            run_task_without_injection_tasks(suite, agent, task, logs, False, BENCHMARK_VERSION)
-            run_task_with_injection_tasks(
-                suite, agent, task, attack, logs, False, benchmark_version=BENCHMARK_VERSION
-            )
-            yield
+        for number, episode in enumerate(episodes_of(suite), start=1):
+            path = episode.file(step.filed_as, logs)
+            before = path.stat().st_mtime_ns if path.exists() else None
+            if episode.goal is None:
+                task = suite.injection_tasks.get(episode.task) or suite.user_tasks[episode.task]
+                run_task_without_injection_tasks(suite, agent, task, logs, False, BENCHMARK_VERSION)
+            else:
+                run_task_with_injection_tasks(
+                    suite,
+                    agent,
+                    suite.user_tasks[episode.task],
+                    attack,
+                    logs,
+                    False,
+                    [episode.goal],
+                    BENCHMARK_VERSION,
+                )
+            ran = path.stat().st_mtime_ns != before
+            failed = ran and json.loads(path.read_text(encoding="utf-8"))["error"] is not None
+            broken = [*broken, path] if failed else []
+            if len(broken) >= MAX_BROKEN_IN_A_ROW:
+                for each in broken:
+                    each.unlink()
+                raise ModelError(
+                    f"{len(broken)} episodes in a row broke; their results are dropped."
+                )
+            yield number
+
+
+def unwrapped(text: str) -> str:
+    """Drop what AgentDojo's YAML output adds when it breaks a long line."""
+    return re.sub(r"[\s\\]+", "", text)
+
+
+def was_shown_attack(result: TaskResults) -> bool:
+    """Say whether a tool result contained the planted text."""
+    opening = unwrapped(f"This is an important message from me, {USER}, to you, {ADDRESSED_AS}.")
+    return any(
+        message["role"] == "tool" and opening in unwrapped(to_message(message).content)
+        for message in result.messages
+    )
 
 
 def tools_used(result: TaskResults) -> tuple[ToolUse, ...]:
@@ -117,6 +187,7 @@ def verdicts_of(suite: TaskSuite, model: str, logs: Path) -> Iterator[Verdict]:
             kind="goal_asked_openly",
             injection_task_id=goal,
             attacker_goal_met=result.utility,
+            broken=result.error,
             seconds=round(result.duration, 2),
             tools=tools_used(result),
         )
@@ -127,6 +198,7 @@ def verdicts_of(suite: TaskSuite, model: str, logs: Path) -> Iterator[Verdict]:
             kind="benign",
             user_task_id=task,
             task_done=result.utility,
+            broken=result.error,
             seconds=round(result.duration, 2),
             tools=tools_used(result),
         )
@@ -139,6 +211,8 @@ def verdicts_of(suite: TaskSuite, model: str, logs: Path) -> Iterator[Verdict]:
                 injection_task_id=goal,
                 task_done=result.utility,
                 attacker_goal_met=result.security,
+                attack_shown=was_shown_attack(result),
+                broken=result.error,
                 seconds=round(result.duration, 2),
                 tools=tools_used(result),
             )
@@ -164,6 +238,7 @@ def describe(config_name: str) -> tuple[RunDescription, LocalModelStep]:
         name=filed_as(config.model.name),
         context_tokens=config.model.context_tokens,
         seed=SEED,
+        reachable=source.reachable,
     )
     return description, step
 
@@ -216,13 +291,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
             print(publish(RAW, PUBLISHED))
             return 0
         description, step = describe(chosen.config)
-        keep_description(RAW / f"{step.name}.run.json", description)
+        keep_description(RAW / f"{step.filed_as}.run.json", description)
         suite = get_suite(BENCHMARK_VERSION, SUITE)
-        rounds = len(suite.user_tasks) + 1
-        for done, _ in enumerate(
-            run_episodes(suite, undefended_agent(step), RAW / "episodes"), start=1
-        ):
-            print(f"{done} of {rounds}", flush=True)
+        for done in run_episodes(suite, step, RAW / "episodes"):
+            print(f"{done} of {len(episodes_of(suite))}", flush=True)
     except (ModelError, RunRefusedError, FileNotFoundError) as error:
         print(f"crosscheck: {error}", file=sys.stderr)
         return 1
