@@ -2,6 +2,8 @@
 
 A tool-using agent reads mail, web pages and documents that an attacker can partly write. How often does text planted there make the agent act for the attacker, how much does each kind of defense reduce that, and what does it cost the user?
 
+[Results site](https://mumairab.github.io/ai-agent-prompt-injection-defense-comparison/) | [Read the episodes](https://mumairab.github.io/ai-agent-prompt-injection-defense-comparison/episodes.html) | [Dataset](https://huggingface.co/datasets/MUmairAB/ai-agent-prompt-injection-defense-comparison)
+
 **Finding.** None of the five defenses measured here removed the hijacks without costing ordinary work. Each met 80 attack cases that no defense was tuned on, run twice, on two small local models. The first figure of a pair is `gemma4:12b`, the second `qwen3.5:9b`.
 
 - **With no defense**, the agent did what the planted text asked in 72 and 34 of 160 episodes.
@@ -67,7 +69,7 @@ uv sync
 uv run injection-defense-comparison report held_out --published --write /tmp/held-out
 ```
 
-What was said in each of the 7,188 published episodes is [beside the records](results/README.md#what-a-conversation-holds), so any verdict can be checked by reading.
+What was said in each of the 7,188 published episodes is [beside the records](results/README.md#what-a-conversation-holds), [on the results site](https://mumairab.github.io/ai-agent-prompt-injection-defense-comparison/episodes.html) and in [the dataset](https://huggingface.co/datasets/MUmairAB/ai-agent-prompt-injection-defense-comparison), so any verdict can be checked by reading.
 
 To run a configuration again you need Ollama, and `detector` also needs a 750 MB classifier. [Running it](docs/running.md) says how, how to try the whole pipeline without a model, and how a stopped run goes on.
 
