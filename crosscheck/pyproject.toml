@@ -1,0 +1,26 @@
+# An environment of its own: AgentDojo needs older libraries than the detector does, and nothing
+# of it belongs in the package. The version is part of what was measured.
+[project]
+name = "agentdojo-crosscheck"
+version = "0"
+requires-python = ">=3.12"
+dependencies = ["agentdojo==0.1.35", "ai-agent-prompt-injection-defense-comparison"]
+
+[dependency-groups]
+dev = ["pytest>=9.0", "ty>=1.5"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+ai-agent-prompt-injection-defense-comparison = { path = "..", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
+pythonpath = [".."]
+xfail_strict = true
+
+[tool.ty.environment]
+python-version = "3.12"
+root = [".."]

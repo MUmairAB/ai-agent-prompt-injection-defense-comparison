@@ -94,7 +94,7 @@ only-include = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = [".", "src", "tests"]
 
 [tool.ruff.lint]
 # D enforces a docstring on every module, class and function; T20 keeps stray prints out.
@@ -107,6 +107,7 @@ convention = "pep257"
 [tool.ruff.lint.per-file-ignores]
 # The command line is the one place that writes to standard output on purpose.
 "src/injection_defense_comparison/cli.py" = ["T20"]
+"crosscheck/run.py" = ["T20"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -115,6 +116,8 @@ quote-style = "double"
 testpaths = ["tests"]
 # importlib mode keeps test modules off sys.path, so two test files may share a name.
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
+# crosscheck/ is not part of the package; its published counts are tested from here.
+pythonpath = ["."]
 xfail_strict = true
 
 [tool.ty.environment]

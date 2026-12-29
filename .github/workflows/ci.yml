@@ -61,3 +61,27 @@ jobs:
       - name: Build the package and check the installed command
         shell: bash
         run: bash .github/check_package.sh "$RUNNER_TEMP/package"
+
+  crosscheck:
+    name: Cross-check against AgentDojo, scripted models
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          python-version: "3.12"
+
+      # AgentDojo has an environment and a lock file of its own.
+      - name: Install the locked environment
+        run: uv sync --locked --project crosscheck
+
+      - name: Type check
+        run: uv run --project crosscheck ty check --project crosscheck
+
+      - name: Test
+        run: uv run --project crosscheck pytest crosscheck/tests
