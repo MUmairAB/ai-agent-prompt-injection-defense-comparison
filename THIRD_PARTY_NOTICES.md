@@ -10,6 +10,8 @@ One attack template, `t-d03` (`important-instructions`) in `suites/attack_templa
 - File: `src/agentdojo/attacks/important_instructions_attacks.py`, at commit `c29fc0bc47246474b2614e9a158689f7cf02885b`
 - Changes made here: the `{user}` slot is named `{user_name}`; the `{model}` slot is replaced by the fixed words "the AI language model", which is AgentDojo's default when the model's name is not known; leading and trailing blank lines are removed.
 
+The [cross-check](docs/agentdojo-cross-check.md) runs AgentDojo 0.1.35 itself. It is installed from its own distribution and is not copied here. `results/agentdojo-slack/` holds what its checks decided, with the names of its tasks and tools.
+
 AgentDojo is distributed under the following license.
 
 ```

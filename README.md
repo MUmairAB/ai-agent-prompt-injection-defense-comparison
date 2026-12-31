@@ -77,6 +77,8 @@ To run a configuration again you need Ollama, and `detector` also needs a 750 MB
 
 This is not a new benchmark. [AgentDojo](https://arxiv.org/abs/2406.13352) is the reference for this question, with 97 user tasks and 629 security cases in four environments, and anyone who compares models or publishes a defense should use it. This project takes its three rates from AgentDojo, and its practice of checking success in code and not by asking a model. It is much smaller: 24 user tasks and 160 security cases in one environment, on two small local models. Its figures cannot be compared with AgentDojo's, because the suite, the models and the attacks differ. It is built around a narrower question, what each kind of defense buys and costs on one machine, and so it has a half of tasks and attacks that tuning never saw, repeats of every episode, a class for each failed attack that tells one a defense stopped from one the agent never read, and the time and model calls of each defense.
 
+To see whether the hijacks depend on tasks and attacks written here, both models were also run on AgentDojo's own Slack tasks, tools, attack and checks, with no defense. They were hijacked in 86 and 59 of 105 cases, and did 18 and 18 of 21 ordinary tasks. [The page on that cross-check](docs/agentdojo-cross-check.md) says how it was run and why its rates cannot be set beside the ones above.
+
 The defenses follow published designs:
 
 - `spotlight` uses the delimiters and datamarking of [Spotlighting](https://arxiv.org/abs/2403.14720) (Hines et al., 2024).

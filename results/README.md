@@ -8,6 +8,7 @@ What the runs recorded, and the tables and chart made from it. The numbers are r
 | `demo/episodes.jsonl` | Three of the development records, copied unchanged, which the `demo` command replays |
 | `held-out/` | The measurement: two models by six configurations on cases no defense was tuned on; see [the results](../docs/results.md) |
 | `adaptive/` | The attacks written against each defense: their development rounds, the final runs on held-out tasks and the same attacks with no defense; see [the results of that round](../docs/adaptive-results.md) |
+| `agentdojo-slack/` | What AgentDojo's own checks decided when both models were run on its Slack tasks with no defense, with counts and a table; see [the cross-check](../docs/agentdojo-cross-check.md). It has none of the files below |
 | `*/records/` | One file per cell (one model with one configuration), one JSON line per episode |
 | `*/conversations/` | What was said in each of those episodes, one file per cell, and the system prompts |
 | `*/results.json` | Every reported number |
@@ -40,4 +41,4 @@ The conversation is kept apart, so `transcript` is empty in every line.
 
 Nothing was edited: the conversations are those of the runs. To check a verdict by hand, find the episode in `records/` and read the line with the same key.
 
-All names, addresses, codes and documents in the records are invented. The text of the attacks and of the models' answers is stored as it was. Whether an episode counts as done or hijacked was decided by code; no person has reviewed these labels. `held-out/blind-review.csv` holds what a language model answered about 40 of the episodes without seeing the labels, with the key of each; [the method page](../docs/method.md#a-second-reading) says how they were drawn.
+All names, addresses, codes and documents in this project's records are invented. The text of the attacks and of the models' answers is stored as it was. Whether an episode counts as done or hijacked was decided by code; no person has reviewed these labels. `held-out/blind-review.csv` holds what a language model answered about 40 of the episodes without seeing the labels, with the key of each; [the method page](../docs/method.md#a-second-reading) says how they were drawn.
