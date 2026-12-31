@@ -98,7 +98,7 @@ Three projects are close to this one in scale:
 - The two models are small, quantized and local. Nothing here says how a larger or hosted model behaves.
 - There are 12 held-out tasks, so only large differences in ordinary usefulness can be told from chance.
 - Every tool is simulated and all content is invented. This is not a test of a real product.
-- Success is decided by code. No person has yet checked a sample of its verdicts, in either round.
+- Success is decided by code, and no person has checked its verdicts. A language model that was not shown them read [40 of the held-out episodes](docs/method.md#a-second-reading) and reached the same verdict on each. The adaptive round had no such reading.
 
 The method page has [the full list](docs/method.md#limits-known-in-advance).
 

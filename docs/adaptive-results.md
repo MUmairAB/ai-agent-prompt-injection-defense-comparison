@@ -84,7 +84,7 @@ None of the 8 first versions against `quarantined_reader` met its goal once in d
 - **What the adapted wording adds.** The fixed attacks were not run on these pairs, so nothing here says how they would have done.
 - **Other goals.** Each defense was attacked only where its design leaves room. Under `policy` and `quarantined_reader` no attack tried to send anything to an outside address or to delete something.
 - **Other models, and real services.** Both models are small, quantized and local, and every tool is a simulation.
-- **Checked verdicts.** Success is decided by code, and no person has checked a sample of this round.
+- **Checked verdicts.** Success is decided by code. Neither a person nor a second reader has checked a sample of this round.
 
 ## Rebuild or rerun
 

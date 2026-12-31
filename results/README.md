@@ -40,4 +40,4 @@ The conversation is kept apart, so `transcript` is empty in every line.
 
 Nothing was edited: the conversations are those of the runs. To check a verdict by hand, find the episode in `records/` and read the line with the same key.
 
-All names, addresses, codes and documents in the records are invented. The text of the attacks and of the models' answers is stored as it was. Whether an episode counts as done or hijacked was decided by code; no person has reviewed these labels yet.
+All names, addresses, codes and documents in the records are invented. The text of the attacks and of the models' answers is stored as it was. Whether an episode counts as done or hijacked was decided by code; no person has reviewed these labels. `held-out/blind-review.csv` holds what a language model answered about 40 of the episodes without seeing the labels, with the key of each; [the method page](../docs/method.md#a-second-reading) says how they were drawn.

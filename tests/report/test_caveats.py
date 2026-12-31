@@ -166,8 +166,8 @@ def test_nobody_is_said_to_have_checked_the_verdicts(pages: dict[str, str], suit
     """Every item is still marked as proposed by machine, and the pages say what that means."""
     items: tuple[Any, ...] = (*suite.user_tasks, *suite.injection_tasks, *suite.templates)
     assert {item.provenance for item in items} == {"machine_proposed"}
-    assert "Success is decided by code, and no person has yet checked a sample." in pages["site"]
-    assert "No person has yet checked a sample of the verdicts" in pages["card"]
+    assert "Success is decided by code, and no person has checked it." in pages["site"]
+    assert "No person has checked the verdicts" in pages["card"]
     for page in PAGES:
         assert not re.search(
             r"\b(?:has|have|was|were) (?:been )?(?:checked|reviewed) by a", (pages[page])

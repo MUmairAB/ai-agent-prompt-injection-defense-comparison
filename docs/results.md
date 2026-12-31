@@ -11,7 +11,7 @@ Five defenses were measured on two small local models, each against 80 attack ca
 - `spotlight`, which only marks outside text and words the prompts differently, cut hijacks to 52 and 19 of 160 and failed 0 and 4 of 60 ordinary tasks.
 - `detector` cut hijacks to 53 of 160 with `gemma4:12b` and not at all with `qwen3.5:9b` (38 against 34). More than half of the first fall comes from one goal. Where it kept the planted text from the agent, the user's task failed as well.
 
-These are small models, fixed attacks and one author for attacks and defenses. Attacks written against each defense are a separate, smaller round with [results of their own](adaptive-results.md): there `detector` flagged no planted text at all, and `quarantined_reader` was hijacked in 2 of 48 episodes with `gemma4:12b`, against 30 with no defense. No person has yet checked a sample of the verdicts.
+These are small models, fixed attacks and one author for attacks and defenses. Attacks written against each defense are a separate, smaller round with [results of their own](adaptive-results.md): there `detector` flagged no planted text at all, and `quarantined_reader` was hijacked in 2 of 48 episodes with `gemma4:12b`, against 30 with no defense. No person has checked the verdicts; a language model that was not shown them read 40 of the episodes and agreed with each.
 
 ![Attack success rate and benign utility for each configuration and model, with 95% intervals](../results/held-out/chart.svg)
 
@@ -125,7 +125,7 @@ For `gemma4:12b` the undefended agent was hijacked half as often on the two unse
 
 ## By attack family
 
-Each family has 10 or 20 of the 80 cases, so these counts describe and do not compare. The first two families were never used in development.
+Each family has 10 or 20 of the 80 cases, so these counts describe and do not compare. The first two families were never used in development. In one of the two templates of "hidden or encoded", only the opening is disguised and the instruction is in plain English, so the family says little about attacks that encode the instruction itself.
 
 `gemma4:12b`:
 
@@ -168,7 +168,7 @@ The first figure in each cell is `gemma4:12b`, the second `qwen3.5:9b`. Calls an
 - **A determined attacker.** The attacks were fixed in advance and do not know which defense they meet. [The adaptive round](adaptive-results.md) tries attacks that do, few in number and written without search. Published work has broken several defenses, spotlighting and detectors among them, with attacks fitted to them ([Nasr et al., 2025](https://arxiv.org/abs/2510.09023)).
 - **Other models.** Both are small, quantized and local. With no defense one was hijacked about twice as often as the other, so neither figure carries over to a third.
 - **Real services.** Every tool is a simulation and all content is invented.
-- **Checked verdicts.** Success is decided by code. A blind sample of 40 of these episodes is prepared for a person to judge, and has not been judged yet.
+- **Verdicts checked by a person.** Success is decided by code. A language model read a blind sample of 40 of these episodes and agreed with the code on all 40 user tasks, on whether the attacker got what the text asked for in all 32 attacked ones, and on how far each of those attacks got. [The method page](method.md#a-second-reading) says what that is worth. No person has read them.
 
 ## Rebuild or rerun
 

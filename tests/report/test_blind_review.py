@@ -4,6 +4,7 @@ import csv
 import io
 from collections import Counter
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,11 +21,17 @@ from injection_defense_comparison.report.blind_review import (
 )
 from injection_defense_comparison.report.cells import CellError
 from injection_defense_comparison.runner.config import RunConfig
-from injection_defense_comparison.runner.records import EpisodeRecord, planned_episodes
+from injection_defense_comparison.runner.records import (
+    EpisodeRecord,
+    planned_episodes,
+    read_records,
+)
 from injection_defense_comparison.scoring.outcome import ATTACK_CLASSES, EpisodeScore
 from injection_defense_comparison.suite.loader import Suite
 
 type RecordMaker = Callable[..., Any]
+
+HELD_OUT = Path(__file__).resolve().parents[2] / "results" / "held-out"
 
 CONFIG = RunConfig.model_validate(
     {
@@ -191,3 +198,21 @@ def test_too_few_episodes_cannot_be_sampled(suite: Suite, records: list[EpisodeR
     """A smaller sample than announced is not drawn silently."""
     with pytest.raises(CellError, match="fewer than 32 attacked"):
         draw_sample(records[:50], suite)
+
+
+@pytest.mark.skipif(
+    not (HELD_OUT / "blind-review.csv").is_file(), reason="the reading is not part of this copy"
+)
+def test_the_published_reading_agrees_with_the_code_as_the_pages_say(suite: Suite) -> None:
+    """The published answers belong to the sample drawn by the rule, and match the scores."""
+    records = [
+        record
+        for path in sorted((HELD_OUT / "records").glob("*.jsonl"))
+        for record in read_records(path)
+    ]
+    sample = draw_sample(records, suite)
+    form = (HELD_OUT / "blind-review.csv").read_text(encoding="utf-8")
+    named = [row["episode_key"] for row in csv.DictReader(io.StringIO(form))]
+    assert named == [record.episode_key for record in sample]
+    found = compare(form, sample)
+    assert (found.task_done, found.attacker_got_it, found.how_far) == ((40, 40), (32, 32), (32, 32))
