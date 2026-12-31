@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="742" viewBox="0 0 900 742" role="img" aria-labelledby="title desc">
+  <title id="title">Module view of injection_defense_comparison</title>
+  <desc id="desc">Six layers. cli is at the top, then report, then runner. Below them defenses stands beside suite, attacks and scoring, with no import between the two sides. Both use agent, and agent uses environment.</desc>
+  <defs>
+    <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4f46e5"/></marker>
+    <marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0369a1"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#be123c"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker>
+    <style>
+      text { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #111827; }
+      .title { font-size: 20px; font-weight: 700; }
+      .sub { font-size: 14px; fill: #4b5563; }
+      .region { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; fill: #475569; }
+      .h { font-size: 15px; font-weight: 700; }
+      .hm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 15px; font-weight: 700; }
+      .t { font-size: 13px; fill: #4b5563; }
+      .q { font-size: 13px; fill: #111827; }
+      .tm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; fill: #374151; }
+      .lab { font-size: 13px; font-weight: 600; }
+      .row { font-size: 13.5px; fill: #374151; }
+      .rowh { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .rowm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; font-weight: 700; fill: #4338ca; }
+      .n { font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .pt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .pill { fill: #4f46e5; }
+      .li { fill: #4f46e5; } .ls { fill: #0369a1; } .lr { fill: #be123c; } .lg { fill: #64748b; }
+      .ours { fill: #eef2ff; stroke: #a5b4fc; }
+      .part { fill: #ffffff; stroke: #c7d2fe; }
+      .other { fill: #ffffff; stroke: #cbd5e1; }
+      .net { fill: #ffffff; stroke: #fecdd3; }
+      .bad { fill: #fff1f2; stroke: #fda4af; }
+      .layer { fill: #f9fafb; stroke: #e5e7eb; }
+      .ci { stroke: #4f46e5; } .cs { stroke: #0369a1; } .cr { stroke: #be123c; } .cg { stroke: #64748b; }
+      .c { stroke-width: 2; fill: none; }
+      .d { stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+  <rect width="900" height="742" fill="#ffffff"/>
+  <text class="title" x="20" y="36">Module view (what the code is made of, and what may use what)</text>
+  <text class="sub" x="20" y="58">The eight packages and the command line. A layer uses those below it, never one above.</text>
+  <rect class="layer" x="20" y="80" width="860" height="66" rx="12"/>
+  <text class="region li" x="36" y="102">COMMANDS</text>
+  <rect class="other" x="200" y="88" width="668" height="50" rx="10"/>
+  <text class="hm" x="212" y="109">cli</text>
+  <text class="t" x="212" y="128">one command for each job: validate-suite, run, status, report, demo and others</text>
+  <rect class="layer" x="20" y="170" width="860" height="66" rx="12"/>
+  <text class="region li" x="36" y="192">RESULTS</text>
+  <rect class="other" x="200" y="178" width="668" height="50" rx="10"/>
+  <text class="hm" x="212" y="199">report</text>
+  <text class="t" x="212" y="218">rates and intervals, tables, the chart, the demo, the results site and the dataset</text>
+  <rect class="layer" x="20" y="260" width="860" height="66" rx="12"/>
+  <text class="region li" x="36" y="282">MEASURING</text>
+  <rect class="other" x="200" y="268" width="668" height="50" rx="10"/>
+  <text class="hm" x="212" y="289">runner</text>
+  <text class="t" x="212" y="308">plans the episodes, runs each one, stores its record; brings the two sides below together</text>
+  <rect class="layer" x="20" y="350" width="860" height="196" rx="12"/>
+  <text class="region li" x="36" y="372">THE TWO SIDES</text>
+  <rect class="other" x="32" y="384" width="330" height="150" rx="10"/>
+  <text class="hm" x="44" y="407">defenses</text>
+  <text class="t" x="44" y="428">policy, tool_scope, spotlight, detector and</text>
+  <text class="t" x="44" y="445">quarantined_reader, each fitted into the</text>
+  <text class="t" x="44" y="462">places that the agent leaves open</text>
+  <text class="q" x="44" y="495">It imports no suite, no attack and no scoring:</text>
+  <text class="q" x="44" y="512">a defense is not told which case it meets.</text>
+  <rect class="part" x="486" y="368" width="382" height="166" rx="10"/>
+  <text class="lab" x="498" y="389">the suite and its scoring</text>
+  <rect class="other" x="498" y="402" width="358" height="54" rx="10"/>
+  <text class="hm" x="510" y="424">suite</text>
+  <text class="t" x="510" y="444">tasks, goals, attack cases and the invented world</text>
+  <rect class="other" x="498" y="468" width="172" height="54" rx="10"/>
+  <text class="hm" x="510" y="490">attacks</text>
+  <text class="t" x="510" y="510">plants one in an item</text>
+  <rect class="other" x="684" y="468" width="172" height="54" rx="10"/>
+  <text class="hm" x="696" y="490">scoring</text>
+  <text class="t" x="696" y="510">decides success in code</text>
+  <path class="c cr d" d="M364 456 H484"/>
+  <path class="c cr" d="M416 448 L432 464 M432 448 L416 464"/>
+  <text class="lab lr" x="424" y="436" text-anchor="middle">no import</text>
+  <text class="lab lr" x="424" y="484" text-anchor="middle">either way</text>
+  <rect class="layer" x="20" y="570" width="860" height="66" rx="12"/>
+  <text class="region li" x="36" y="592">THE AGENT</text>
+  <rect class="other" x="200" y="578" width="668" height="50" rx="10"/>
+  <text class="hm" x="212" y="599">agent</text>
+  <text class="t" x="212" y="618">the bounded loop, the four places where a defense may attach, the Ollama client, the trace</text>
+  <rect class="layer" x="20" y="660" width="860" height="66" rx="12"/>
+  <text class="region li" x="36" y="682">THE WORLD</text>
+  <rect class="other" x="200" y="668" width="668" height="50" rx="10"/>
+  <text class="hm" x="212" y="689">environment</text>
+  <text class="t" x="212" y="708">the simulated mailbox, calendar, files, contacts and pages, and the eleven tools</text>
+  <path class="c ci" d="M534 138 V176" marker-end="url(#ai)"/>
+  <path class="c ci" d="M534 228 V266" marker-end="url(#ai)"/>
+  <path class="c ci" d="M260 318 V382" marker-end="url(#ai)"/>
+  <path class="c ci" d="M677 318 V366" marker-end="url(#ai)"/>
+  <path class="c ci" d="M260 534 V576" marker-end="url(#ai)"/>
+  <path class="c ci" d="M677 534 V576" marker-end="url(#ai)"/>
+  <path class="c ci" d="M534 628 V666" marker-end="url(#ai)"/>
+</svg>

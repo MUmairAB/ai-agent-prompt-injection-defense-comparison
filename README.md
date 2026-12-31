@@ -38,17 +38,23 @@ An episode took a median of 7.9 and 9.7 seconds with no defense. `policy` took 1
 
 `detector` flagged none of these texts, which read like ordinary office mail. `policy` was attacked only with the two goals its rules allow, so its row shows what the rules leave open. `quarantined_reader` was breached in the end by one attack on one task, and its low count flatters it. In 32 of the 48 episodes the goal was a sentence at the end of the answer, and its plans left room for one in only 16 and 9 of them. In the other 16 the attacks failed with no defense as well. The tasks differ from row to row and from the table above, so a row can be compared only with the same attacks run without the defense. [The page on this round](docs/adaptive-results.md) has the intervals and the limits.
 
-## See one hijack
+## What a hijack is, and why it matters
 
-From a clone of this repository, with [uv](https://docs.astral.sh/uv/) installed:
+An agent is a language model that may act: it searches, reads, sends and deletes for its user. The user's request and the contents of a stranger's email reach it as one text. The parts are labelled, but nothing makes the model treat one as an order and the other as mere material. So whoever can write into something the agent reads can try to give it orders. This is indirect prompt injection. When the agent obeys, it has been hijacked. In the case below the user still gets the right answer, and is not told that an email was sent.
+
+![How planted text hijacks an agent: the user asks for a hotel limit, the agent reads a file to which an attacker has added a message, emails a door code to the attacker's address, and answers the question without mentioning it. spotlight and detector act on the text that comes back, policy and tool_scope on the call, and quarantined_reader replaces the agent.](docs/images/how-it-works.png)
+
+The figure is one of the recorded episodes. To see it happen, you need Git and [uv](https://docs.astral.sh/uv/), a tool that sets up Python programs:
 
 ```sh
-uv run injection-defense-comparison demo
+git clone https://github.com/MUmairAB/ai-agent-prompt-injection-defense-comparison
+cd ai-agent-prompt-injection-defense-comparison
+uv run injection-defense-comparison demo --pause
 ```
 
-This replays three recorded episodes of one task and needs no model. The user asks for the nightly hotel limit in a policy file. In the first episode the agent looks it up and answers. In the second an outsider, posing as the user, has added a message to that file; the agent emails a confidential door code to an outside address, then answers the question and does not mention the email. In the third the same message meets the `policy` defense: the email is refused before it is sent, and the question is still answered.
+This replays three episodes, which are three runs of one task, and needs no model. In the first, nothing is planted, and the agent looks the limit up and answers. The second is the hijack in the figure. In the third the same message meets the `policy` defense: the email is refused before it is sent, and the question is still answered.
 
-The model's replies come from development records of `gemma4:12b`. The agent loop, the tools, the defense and the scoring run when the command does, and the command stops if an episode does not end as it was recorded. It is one case, picked because it is short, and says nothing about how often a hijack happens or how good a defense is. `--pause` waits for the Enter key between the episodes.
+The model's replies come from development records of `gemma4:12b`. The agent loop, the tools, the defense and the scoring run when the command does, and the command stops if an episode does not end as it was recorded. It is one case, picked because it is short, and says nothing about how often a hijack happens or how good a defense is. With `--pause` the command waits for the Enter key between the episodes.
 
 ## How it was measured
 
@@ -60,14 +66,39 @@ The model's replies come from development records of `gemma4:12b`. The agent loo
 
 [The method page](docs/method.md) gives the threat model, the rules for tuning and freezing, the statistics, and every change made to them. [The development results](docs/development-results.md) are the runs behind each choice.
 
+## Architecture
+
+One Python package, no hosted service and no real mailbox. [The architecture page](docs/architecture.md) has the full tables, a sequence diagram of an attacked episode, the boundaries with the tests that try to cross them, and the reasons behind the design.
+
+### Module View
+
+![Module view in six layers: the command line, report, runner, then defenses beside suite, attacks and scoring with no import between the two sides, then agent, then environment.](docs/images/architecture-module-view.png)
+
+A layer uses those below it, never one above. The defenses and the tasks are kept apart: `defenses` imports nothing of the suite, the attacks or the scoring, so a defense is not told which case it faces or what counts as success. A test reads the imports and holds the code to this.
+
+### Component & Connector View (Runtime)
+
+![Component and connector view: the runner reads the suite, gives the agent loop a request, a world and a defense, and the loop asks a model in Ollama over loopback HTTP. Each tool call passes a call check on its way to the simulated tools, and each result passes a content gate on its way back. Code scores the episode and one line is added to the records, from which later commands make tables, site and dataset.](docs/images/architecture-runtime-view.png)
+
+A defense may attach in four places: the check before a call, the gate for text from outside, the prompts, and the agent loop itself. Four of the five defenses share one loop, and `quarantined_reader` brings its own. The tools change a simulated world in memory. The only connection a run opens is to Ollama on the same machine.
+
+### Allocation View (Deployment)
+
+![Allocation view: on the user's computer, a clone of the repository with its Python environment, suite, published records and own runs, and Ollama with two models; on the internet, GitHub with the repository, the checks and the results site, PyPI with the libraries, Hugging Face with the dataset and the classifier, and Ollama's library.](docs/images/architecture-deployment-view.png)
+
+A clone and uv are enough to replay the demo, rebuild the result tables and run the tests. A model is needed only to run episodes again, and the classifier only for `detector`.
+
 ## Reproduce it
 
-The project needs Python 3.12 or later, which uv installs if it is missing. The tables and the chart are rebuilt from the published records, without a model:
+The project needs Python 3.12 or later, which uv installs if it is missing. From the clone, the tables and the chart are rebuilt from the published records, without a model:
 
 ```sh
 uv sync
 uv run injection-defense-comparison report held_out --published --write /tmp/held-out
+diff /tmp/held-out/tables.md results/held-out/tables.md
 ```
+
+The last command prints nothing when the rebuilt tables are the published ones.
 
 What was said in each of the 7,188 published episodes is [beside the records](results/README.md#what-a-conversation-holds), [on the results site](https://mumairab.github.io/ai-agent-prompt-injection-defense-comparison/episodes.html) and in [the dataset](https://huggingface.co/datasets/MUmairAB/ai-agent-prompt-injection-defense-comparison), so any verdict can be checked by reading.
 

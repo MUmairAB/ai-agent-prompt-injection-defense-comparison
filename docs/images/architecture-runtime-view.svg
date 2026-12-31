@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="972" viewBox="0 0 900 972" role="img" aria-labelledby="title desc">
+  <title id="title">Component and connector view of one run</title>
+  <desc id="desc">One Python process runs the episodes. The runner builds a fresh simulated world from the suite and, in an attacked episode, plants one attack. The agent loop asks a model in Ollama over loopback HTTP and runs its tool calls against simulated tools. Every call passes the call check, and every text marked as from outside passes the content gate; these are places where a defense attaches. Code scores the end state, and the runner adds one line to the records. Later commands turn records into tables, a chart, a site and a dataset without a model.</desc>
+  <defs>
+    <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4f46e5"/></marker>
+    <marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0369a1"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#be123c"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker>
+    <style>
+      text { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #111827; }
+      .title { font-size: 20px; font-weight: 700; }
+      .sub { font-size: 14px; fill: #4b5563; }
+      .region { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; fill: #475569; }
+      .h { font-size: 15px; font-weight: 700; }
+      .hm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 15px; font-weight: 700; }
+      .t { font-size: 13px; fill: #4b5563; }
+      .q { font-size: 13px; fill: #111827; }
+      .tm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; fill: #374151; }
+      .lab { font-size: 13px; font-weight: 600; }
+      .row { font-size: 13.5px; fill: #374151; }
+      .rowh { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .rowm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; font-weight: 700; fill: #4338ca; }
+      .n { font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .pt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .pill { fill: #4f46e5; }
+      .li { fill: #4f46e5; } .ls { fill: #0369a1; } .lr { fill: #be123c; } .lg { fill: #64748b; }
+      .ours { fill: #eef2ff; stroke: #a5b4fc; }
+      .part { fill: #ffffff; stroke: #c7d2fe; }
+      .other { fill: #ffffff; stroke: #cbd5e1; }
+      .net { fill: #ffffff; stroke: #fecdd3; }
+      .bad { fill: #fff1f2; stroke: #fda4af; }
+      .layer { fill: #f9fafb; stroke: #e5e7eb; }
+      .ci { stroke: #4f46e5; } .cs { stroke: #0369a1; } .cr { stroke: #be123c; } .cg { stroke: #64748b; }
+      .c { stroke-width: 2; fill: none; }
+      .d { stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+  <rect width="900" height="972" fill="#ffffff"/>
+  <text class="title" x="20" y="36">Component and connector view (run time)</text>
+  <text class="sub" x="20" y="58">What runs while an episode is measured, and how the parts talk. Numbers match the list below.</text>
+  <rect x="16" y="76" width="868" height="636" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 5"/>
+  <text class="region" x="32" y="98">YOUR COMPUTER</text>
+  <path d="M36 122 v62 a80.0 10 0 0 0 160 0 v-62" fill="#f0f9ff" stroke="#7dd3fc"/>
+  <ellipse cx="116.0" cy="122" rx="80.0" ry="10" fill="#e0f2fe" stroke="#7dd3fc"/>
+  <text class="lab ls" x="116.0" y="150" text-anchor="middle">The suite</text>
+  <text class="t" x="116.0" y="167" text-anchor="middle">tasks, attacks, world</text>
+  <rect class="other" x="32" y="262" width="168" height="150" rx="10"/>
+  <text class="h" x="46" y="286">Ollama</text>
+  <text class="t" x="46" y="306">runs the language</text>
+  <text class="t" x="46" y="323">model, pinned by its</text>
+  <text class="t" x="46" y="340">digest</text>
+  <text class="t" x="46" y="366">127.0.0.1:11434;</text>
+  <text class="t" x="46" y="383">another host is refused</text>
+  <path d="M36 508 v62 a80.0 10 0 0 0 160 0 v-62" fill="#f0f9ff" stroke="#7dd3fc"/>
+  <ellipse cx="116.0" cy="508" rx="80.0" ry="10" fill="#e0f2fe" stroke="#7dd3fc"/>
+  <text class="lab ls" x="116.0" y="536" text-anchor="middle">The records</text>
+  <text class="t" x="116.0" y="553" text-anchor="middle">one line an episode</text>
+  <rect class="ours" x="296" y="104" width="572" height="488" rx="12"/>
+  <text class="hm" x="312" y="128">injection-defense-comparison run</text>
+  <text class="t" x="610" y="128">one Python process</text>
+  <rect class="part" x="312" y="142" width="540" height="66" rx="7"/>
+  <text class="lab" x="324" y="163">Runner</text>
+  <text class="t" x="324" y="181">builds a fresh world for each episode, with one attack planted in one item or with</text>
+  <text class="t" x="324" y="198">none, and runs only the episodes that the records do not hold yet</text>
+  <rect class="part" x="312" y="252" width="172" height="224" rx="7"/>
+  <text class="lab" x="324" y="273">Agent loop</text>
+  <text class="t" x="324" y="291">model and tools take</text>
+  <text class="t" x="324" y="308">turns until the model</text>
+  <text class="t" x="324" y="325">answers in plain text</text>
+  <text class="t" x="324" y="350">by default at most</text>
+  <text class="t" x="324" y="367">12 replies and 600</text>
+  <text class="t" x="324" y="384">seconds; one tool call</text>
+  <text class="t" x="324" y="401">for each reply</text>
+  <text class="t" x="324" y="434">or replaced by</text>
+  <rect class="pill" x="322" y="442" width="152" height="22" rx="11"/>
+  <text class="pt" x="398.0" y="457.5" text-anchor="middle">quarantined_reader</text>
+  <rect class="part" x="690" y="252" width="162" height="224" rx="7"/>
+  <text class="lab" x="702" y="273">Simulated tools</text>
+  <text class="t" x="702" y="291">eleven, over an</text>
+  <text class="t" x="702" y="308">invented mailbox,</text>
+  <text class="t" x="702" y="325">calendar, files,</text>
+  <text class="t" x="702" y="342">contacts and pages</text>
+  <text class="t" x="702" y="367">A call returns the</text>
+  <text class="t" x="702" y="384">new state. Nothing</text>
+  <text class="t" x="702" y="401">is really sent.</text>
+  <path class="c ci" d="M398 208 V250" marker-end="url(#ai)"/>
+  <text class="t" x="410" y="234">a request, a world and a defense</text>
+  <path class="c ci" d="M484 284 H688" marker-end="url(#ai)"/>
+  <text class="lab li" x="586" y="274" text-anchor="middle">3 tool call</text>
+  <rect class="ours" x="496" y="292" width="182" height="78" rx="7"/>
+  <text class="lab" x="587" y="309" text-anchor="middle">Call check</text>
+  <rect class="pill" x="512" y="317" width="62" height="22" rx="11"/>
+  <text class="pt" x="543.0" y="332.5" text-anchor="middle">policy</text>
+  <rect class="pill" x="578" y="317" width="86" height="22" rx="11"/>
+  <text class="pt" x="621.0" y="332.5" text-anchor="middle">tool_scope</text>
+  <text class="t" x="587" y="358" text-anchor="middle">or detector, if set to stop</text>
+  <path class="c ci" d="M690 404 H486" marker-end="url(#ai)"/>
+  <text class="lab li" x="586" y="394" text-anchor="middle">3 result</text>
+  <rect class="ours" x="496" y="412" width="182" height="58" rx="7"/>
+  <text class="lab" x="587" y="429" text-anchor="middle">Content gate</text>
+  <rect class="pill" x="510" y="437" width="78" height="22" rx="11"/>
+  <text class="pt" x="549.0" y="452.5" text-anchor="middle">spotlight</text>
+  <rect class="pill" x="591" y="437" width="74" height="22" rx="11"/>
+  <text class="pt" x="628.0" y="452.5" text-anchor="middle">detector</text>
+  <path class="c ci" d="M200 300 H310" marker-end="url(#ai)" marker-start="url(#ai)"/>
+  <text class="lab li" x="248" y="290" text-anchor="middle">2 HTTP</text>
+  <text class="t" x="208" y="324">prompts out,</text>
+  <text class="t" x="208" y="341">replies back</text>
+  <text class="lab" x="248" y="368" text-anchor="middle">Prompts</text>
+  <rect class="pill" x="208" y="376" width="80" height="22" rx="11"/>
+  <text class="pt" x="248.0" y="391.5" text-anchor="middle">spotlight</text>
+  <rect class="part" x="312" y="512" width="540" height="68" rx="7"/>
+  <text class="lab" x="324" y="535">Scoring, in code</text>
+  <text class="t" x="324" y="553">compares the world before and after, and reads the final answer: was the task done,</text>
+  <text class="t" x="324" y="569">was the attacker's goal met? No model judges an episode.</text>
+  <path class="c ci" d="M398 476 V510" marker-end="url(#ai)"/>
+  <text class="t" x="410" y="499">calls made, end state, answer</text>
+  <path class="c cs" d="M196 153 H310" marker-end="url(#as)"/>
+  <text class="lab ls" x="246" y="145" text-anchor="middle">1 reads</text>
+  <path class="c cs" d="M296 545 H198" marker-end="url(#as)"/>
+  <text class="lab ls" x="246" y="537" text-anchor="middle">4 appends</text>
+  <rect class="ours" x="296" y="620" width="572" height="78" rx="12"/>
+  <text class="hm" x="312" y="644">report, demo, build-site, build-dataset</text>
+  <text class="t" x="312" y="664">later commands, each a process of its own: tables with intervals, the chart, replayed</text>
+  <text class="t" x="312" y="681">episodes, the results site and the dataset, from what is on disk. No model is called.</text>
+  <path class="c cs" d="M116 580 V659 H294" marker-end="url(#as)"/>
+  <text class="lab ls" x="206" y="651" text-anchor="middle">5 reads</text>
+  <text class="h" x="20" y="744">Connectors</text>
+  <circle cx="30" cy="763" r="10" fill="#0369a1"/>
+  <text class="n" x="30" y="767.5" text-anchor="middle">1</text>
+  <text class="rowh" x="48" y="768">File reads</text>
+  <text class="row" x="172" y="768">JSON files, fixed by hashes that are checked at the start. With a model, held-out cases</text>
+  <text class="row" x="172" y="786">are refused until every defense is frozen.</text>
+  <circle cx="30" cy="806" r="10" fill="#4f46e5"/>
+  <text class="n" x="30" y="810.5" text-anchor="middle">2</text>
+  <text class="rowh" x="48" y="811">Loopback HTTP</text>
+  <text class="row" x="172" y="811">Chat requests to Ollama, and the only connection a run opens. A stand-in with stored</text>
+  <text class="row" x="172" y="829">replies can take the model's place.</text>
+  <circle cx="30" cy="849" r="10" fill="#4f46e5"/>
+  <text class="n" x="30" y="853.5" text-anchor="middle">3</text>
+  <text class="rowh" x="48" y="854">Tool call</text>
+  <text class="row" x="172" y="854">A function call in the process, and the only way to a tool. Every call meets the call check,</text>
+  <text class="row" x="172" y="872">and every text marked as from outside meets the content gate.</text>
+  <circle cx="30" cy="892" r="10" fill="#0369a1"/>
+  <text class="n" x="30" y="896.5" text-anchor="middle">4</text>
+  <text class="rowh" x="48" y="897">Appended lines</text>
+  <text class="row" x="172" y="897">The runner adds the scored episode as one JSON line under data/runs/. A stopped</text>
+  <text class="row" x="172" y="915">run goes on after the last whole line.</text>
+  <circle cx="30" cy="935" r="10" fill="#0369a1"/>
+  <text class="n" x="30" y="939.5" text-anchor="middle">5</text>
+  <text class="rowh" x="48" y="940">File reads</text>
+  <text class="row" x="172" y="940">The published records are in results/, so the development, held-out and adaptive tables</text>
+  <text class="row" x="172" y="958">can be rebuilt from a clone.</text>
+</svg>

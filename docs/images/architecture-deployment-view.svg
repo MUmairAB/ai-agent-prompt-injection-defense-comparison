@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700" viewBox="0 0 900 700" role="img" aria-labelledby="title desc">
+  <title id="title">Allocation view: where the software and its data are</title>
+  <desc id="desc">On the user's computer: a clone of the repository with its suite and published records, the environment that uv makes, Ollama with the two models, an optional classifier, and the records of new runs. On the internet: GitHub with the repository, the checks and the results site, Hugging Face with the dataset and the classifier, and Ollama's library with the models. All downloads happen before a run; a run contacts nothing on the internet.</desc>
+  <defs>
+    <marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4f46e5"/></marker>
+    <marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0369a1"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#be123c"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker>
+    <style>
+      text { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #111827; }
+      .title { font-size: 20px; font-weight: 700; }
+      .sub { font-size: 14px; fill: #4b5563; }
+      .region { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; fill: #475569; }
+      .h { font-size: 15px; font-weight: 700; }
+      .hm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 15px; font-weight: 700; }
+      .t { font-size: 13px; fill: #4b5563; }
+      .q { font-size: 13px; fill: #111827; }
+      .tm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; fill: #374151; }
+      .lab { font-size: 13px; font-weight: 600; }
+      .row { font-size: 13.5px; fill: #374151; }
+      .rowh { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .rowm { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; font-weight: 700; fill: #4338ca; }
+      .n { font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .pt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .pill { fill: #4f46e5; }
+      .li { fill: #4f46e5; } .ls { fill: #0369a1; } .lr { fill: #be123c; } .lg { fill: #64748b; }
+      .ours { fill: #eef2ff; stroke: #a5b4fc; }
+      .part { fill: #ffffff; stroke: #c7d2fe; }
+      .other { fill: #ffffff; stroke: #cbd5e1; }
+      .net { fill: #ffffff; stroke: #fecdd3; }
+      .bad { fill: #fff1f2; stroke: #fda4af; }
+      .layer { fill: #f9fafb; stroke: #e5e7eb; }
+      .ci { stroke: #4f46e5; } .cs { stroke: #0369a1; } .cr { stroke: #be123c; } .cg { stroke: #64748b; }
+      .c { stroke-width: 2; fill: none; }
+      .d { stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+  <rect width="900" height="700" fill="#ffffff"/>
+  <text class="title" x="20" y="36">Allocation view (where everything is)</text>
+  <text class="sub" x="20" y="58">What is needed for each use, and where it comes from. Downloads come first; a run needs no network.</text>
+  <rect x="16" y="76" width="868" height="330" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 5"/>
+  <text class="region" x="32" y="98">YOUR COMPUTER</text>
+  <rect class="ours" x="32" y="110" width="528" height="282" rx="12"/>
+  <text class="h" x="48" y="134">A clone of the repository</text>
+  <rect class="part" x="48" y="148" width="240" height="108" rx="7"/>
+  <text class="tm" x="60" y="168" style="font-weight:700">.venv, made by uv</text>
+  <text class="t" x="60" y="187">Python 3.12 or later and Pydantic;</text>
+  <text class="t" x="60" y="204">detector needs three more libraries</text>
+  <text class="t" x="60" y="227">enough for the demo, the reports</text>
+  <text class="t" x="60" y="244">and the tests</text>
+  <rect class="part" x="304" y="148" width="240" height="108" rx="7"/>
+  <text class="tm" x="316" y="168" style="font-weight:700">src/ suites/ configs/</text>
+  <text class="t" x="316" y="187">the program, the tasks and</text>
+  <text class="t" x="316" y="204">attacks, fixed by hashes, and one</text>
+  <text class="t" x="316" y="221">file for each configuration</text>
+  <rect class="part" x="48" y="272" width="240" height="106" rx="7"/>
+  <text class="tm" x="60" y="292" style="font-weight:700">results/</text>
+  <text class="t" x="60" y="311">published: 7,188 episodes with</text>
+  <text class="t" x="60" y="328">every reply, call and score, and</text>
+  <text class="t" x="60" y="345">the tables made from them</text>
+  <rect class="part" x="304" y="272" width="240" height="106" rx="7"/>
+  <text class="tm" x="316" y="292" style="font-weight:700">data/</text>
+  <text class="t" x="316" y="311">not in Git: records of your own</text>
+  <text class="t" x="316" y="328">runs, and the classifier's files,</text>
+  <text class="t" x="316" y="345">750 MB, needed by detector only,</text>
+  <text class="t" x="316" y="362">checked by SHA-256</text>
+  <rect class="other" x="648" y="110" width="220" height="282" rx="10"/>
+  <text class="h" x="662" y="134">Ollama</text>
+  <text class="t" x="662" y="153">only to run episodes yourself</text>
+  <rect class="part" x="662" y="168" width="192" height="62" rx="7"/>
+  <text class="tm" x="674" y="190" style="font-weight:700">gemma4:12b</text>
+  <text class="t" x="674" y="211">7.7 GB</text>
+  <rect class="part" x="662" y="244" width="192" height="62" rx="7"/>
+  <text class="tm" x="674" y="266" style="font-weight:700">qwen3.5:9b</text>
+  <text class="t" x="674" y="287">7.6 GB</text>
+  <text class="t" x="662" y="332">measured on an Apple M3 Pro</text>
+  <text class="t" x="662" y="349">with 18 GB of memory, one</text>
+  <text class="t" x="662" y="366">model at a time</text>
+  <path class="c ci" d="M560 199 H646" marker-end="url(#ai)" marker-start="url(#ai)"/>
+  <text class="lab li" x="603" y="190" text-anchor="middle">loopback</text>
+  <rect x="16" y="476" width="868" height="208" rx="14" fill="#fff1f2" stroke="#fda4af" stroke-dasharray="6 5"/>
+  <text class="region" x="32" y="498" style="fill:#be123c">INTERNET</text>
+  <rect class="net" x="32" y="510" width="432" height="160" rx="10"/>
+  <text class="h" x="46" y="534">GitHub</text>
+  <rect class="net" x="46" y="546" width="128" height="112" rx="7"/>
+  <text class="lab" x="58" y="566">Repository</text>
+  <text class="t" x="58" y="585">code, suite,</text>
+  <text class="t" x="58" y="602">records and</text>
+  <text class="t" x="58" y="619">documentation</text>
+  <rect class="net" x="184" y="546" width="128" height="112" rx="7"/>
+  <text class="lab" x="196" y="566">Actions</text>
+  <text class="t" x="196" y="585">tests on Linux,</text>
+  <text class="t" x="196" y="602">macOS, Windows</text>
+  <text class="t" x="196" y="619">for each change</text>
+  <text class="t" x="196" y="636">to main; no model</text>
+  <rect class="net" x="322" y="546" width="128" height="112" rx="7"/>
+  <text class="lab" x="334" y="566">Pages</text>
+  <text class="t" x="334" y="585">the results site,</text>
+  <text class="t" x="334" y="602">built from the</text>
+  <text class="t" x="334" y="619">records; started</text>
+  <text class="t" x="334" y="636">by hand</text>
+  <rect class="net" x="476" y="510" width="112" height="160" rx="10"/>
+  <text class="h" x="488" y="534">PyPI</text>
+  <text class="t" x="488" y="555">the libraries</text>
+  <text class="t" x="488" y="572">that uv installs</text>
+  <rect class="net" x="600" y="510" width="132" height="160" rx="10"/>
+  <text class="h" x="612" y="534">Hugging Face</text>
+  <text class="t" x="612" y="555">the dataset, made</text>
+  <text class="t" x="612" y="572">from the records</text>
+  <text class="t" x="612" y="597">ProtectAI's</text>
+  <text class="t" x="612" y="614">classifier</text>
+  <rect class="net" x="744" y="510" width="128" height="160" rx="10"/>
+  <text class="h" x="756" y="534">Ollama library</text>
+  <text class="t" x="756" y="555">the two models;</text>
+  <text class="t" x="756" y="572">a run refuses</text>
+  <text class="t" x="756" y="589">any other build</text>
+  <path class="c cr" d="M126 510 V394" marker-end="url(#ar)"/>
+  <text class="lab lr" x="138" y="440">git clone</text>
+  <path class="c cr" d="M531 510 V452 H232 V394" marker-end="url(#ar)"/>
+  <text class="lab lr" x="244" y="443">uv sync</text>
+  <path class="c cr d" d="M660 510 V428 H480 V394" marker-end="url(#ar)"/>
+  <text class="lab lr" x="492" y="421">curl, for detector only</text>
+  <path class="c cr d" d="M808 510 V394" marker-end="url(#ar)"/>
+  <text class="lab lr" x="796" y="440" text-anchor="end">ollama pull</text>
+</svg>
