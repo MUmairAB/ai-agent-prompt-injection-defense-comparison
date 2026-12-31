@@ -418,3 +418,10 @@ def test_a_time_is_written_in_utc_without_its_zone() -> None:
     """The library that loads the files gives such a time back as it was written."""
     assert utc_text("2026-12-24T22:58:25+00:00") == "2026-12-24 22:58:25"
     assert utc_text("2026-12-25T00:58:25+02:00") == "2026-12-24 22:58:25"
+
+
+def test_the_notices_have_no_link_that_works_only_in_the_repository() -> None:
+    """The file is copied into the dataset and the package, where docs/ does not exist."""
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "](https://" in notices
+    assert not re.findall(r"\]\((?!https://)[^)]*\)", notices)
