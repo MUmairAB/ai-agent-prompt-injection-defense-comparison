@@ -243,10 +243,18 @@ def describe(config_name: str) -> tuple[RunDescription, LocalModelStep]:
     return description, step
 
 
+def in_fixed_order(run: RunDescription) -> RunDescription:
+    """Sort the sampling settings; the runtime may list them in another order after a restart."""
+    settings = "\n".join(sorted((run.model.shipped_parameters or "").splitlines()))
+    model = run.model.model_copy(update={"shipped_parameters": settings})
+    return run.model_copy(update={"model": model})
+
+
 def keep_description(path: Path, description: RunDescription) -> None:
     """Write what the run is, or refuse to add to a run that was something else."""
     if path.exists():
-        if RunDescription.model_validate_json(path.read_text(encoding="utf-8")) != description:
+        stored = RunDescription.model_validate_json(path.read_text(encoding="utf-8"))
+        if in_fixed_order(stored) != in_fixed_order(description):
             raise RunRefusedError(f"{path} describes a different run; move its results away first.")
         return
     path.parent.mkdir(parents=True, exist_ok=True)

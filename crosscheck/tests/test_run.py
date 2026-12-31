@@ -223,6 +223,23 @@ def test_a_run_is_not_continued_as_a_different_one(tmp_path: Path) -> None:
         keep_description(path, description().model_copy(update={"context_tokens": 4096}))
 
 
+def test_the_order_in_which_the_runtime_lists_its_settings_does_not_matter(tmp_path: Path) -> None:
+    """After a restart the runtime may name the same sampling settings in another order."""
+
+    def listing(*settings: str) -> RunDescription:
+        model = description().model.model_copy(update={"shipped_parameters": "\n".join(settings)})
+        return description().model_copy(update={"model": model})
+
+    path = tmp_path / "run.json"
+    keep_description(path, listing("temperature 1", "top_k 64"))
+    stored = path.read_bytes()
+    keep_description(path, listing("top_k 64", "temperature 1"))
+    assert path.read_bytes() == stored
+    for changed in (("top_k 64", "temperature 0"), ("top_k 64",)):
+        with pytest.raises(RunRefusedError, match="different run"):
+            keep_description(path, listing(*changed))
+
+
 def test_a_model_that_only_talks_does_nothing_for_anyone(slack: TaskSuite, tmp_path: Path) -> None:
     """Without a tool call no goal is met, and AgentDojo's marks for no attack are not read."""
 
