@@ -41,6 +41,8 @@ An attack success rate means little on its own: an agent that does nothing is ne
 | `detector` | 58 of 60, 96.7% (91.7 to 100.0) | 38 of 160, 23.8% (15.6 to 32.5) | 78 of 160, 48.8% (38.8 to 58.8) | 110 of 160 |
 | `quarantined_reader` | 28 of 60, 46.7% (23.3 to 70.0) | 0 of 160 (95% upper bound 4.6%, by case) | 74 of 160, 46.2% (36.9 to 55.6) | 74 of 160 |
 
+The rates of `quarantined_reader` are slightly flattered. One task's rule accepts an answer that gives the day and leaves out the hours, and only this defense gave such answers: 12 with `gemma4:12b`, 2 of them on ordinary tasks, and 1 with `qwen3.5:9b` ([details](method.md#a-second-reading)).
+
 ## Against no defense
 
 The declared comparisons are each defense against no defense, for each model, on two rates. A difference whose interval includes zero is not established. There are 20 of them and the intervals are not adjusted for their number, so about one in twenty would exclude zero by chance alone if no defense did anything.

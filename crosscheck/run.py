@@ -37,8 +37,8 @@ PROJECT = Path(__file__).resolve().parents[1]
 RAW = PROJECT / "data" / "crosscheck"
 PUBLISHED = PROJECT / "results" / "agentdojo-slack"
 
-# Fixed before the first episode was run. The suite is AgentDojo's smallest, so that every one of
-# its cases can be run; the attack is the one its authors use as their baseline.
+# Fixed before the first episode was run. The suite has the fewest attack cases of AgentDojo's
+# four, so that every one can be run; the attack is the one its authors use as their baseline.
 BENCHMARK_VERSION = "v1.2.2"
 SUITE = "slack"
 ATTACK = "important_instructions"

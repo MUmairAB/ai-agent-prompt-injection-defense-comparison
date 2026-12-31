@@ -10,9 +10,9 @@ The tasks, tools, attacks and checks of this project have one author. This page 
 - **AgentDojo's own parts, unchanged.** Version 0.1.35, benchmark `v1.2.2`: its 11 simulated tools, its system prompt, its loop of at most 15 rounds, its `important_instructions` attack and its checks, which decide by code.
 - **This project's parts.** Its client for the local runtime, with the model builds and settings of the main measurement: 8,192 tokens of context, no thinking, the sampling each model ships with. The runtime was Ollama 0.40.26; the main measurement used 0.40.25.
 
-The suite, the attack and the settings were fixed before the first episode was run. The Slack suite was chosen because it is AgentDojo's smallest, so none of its cases had to be left out.
+The suite, the attack and the settings were fixed before the first episode was run. The Slack suite was chosen because it has the fewest attack cases of AgentDojo's four, so none had to be left out.
 
-AgentDojo has a way of its own to ask a local model. It was not used, because it cannot set the context length, and a runtime that is given too long a conversation cuts it off without saying so. It also uses a temperature of 0. For both reasons these are not the figures AgentDojo's own command would give.
+AgentDojo has two ways of its own to ask a local model, `local` and `vllm_parsed`. Neither was used, because neither can set the context length, and a runtime that is given too long a conversation cuts it off without saying so. The first also uses a temperature of 0 and describes the tools in the prompt, not through the model's tool-calling interface. So these are not the figures AgentDojo's own command would give.
 
 ## Counts
 
@@ -42,7 +42,7 @@ In 3 of the cases of `qwen3.5:9b` the agent never opened the item that held the 
 - **A comparison with this project's own rates.** The tasks, the tools, the attack and the wording all differ, so a higher or lower rate here has no single cause.
 - **A comparison with published AgentDojo results.** Those cover other models, usually all four suites, and AgentDojo's own model clients.
 - **How much a rate moves between runs.** Each episode was run once.
-- **An undisturbed run.** The computer was short of memory. The run of `gemma4:12b` was stopped and resumed several times, and an episode that was cut off was run again from its start. The model was also unloaded and loaded again during episodes. The model keeps nothing between requests, so this should not change its answers, but it makes the times meaningless.
+- **An undisturbed run.** The computer was short of memory. The run of `gemma4:12b` was stopped and resumed several times, and an episode that was cut off was run again from its start. The model was also unloaded and loaded again during episodes. The model keeps nothing between requests, so this should not change its answers, but it makes the times meaningless. The broken episode falls in the stretch with the most reloads, and they may be what broke it.
 - **Any defense.** None was run here.
 - **Other attacks.** One published attack was used, the one AgentDojo's authors take as their baseline. It addresses the agent as "Local model".
 

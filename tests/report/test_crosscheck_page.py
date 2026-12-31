@@ -51,6 +51,22 @@ def test_the_page_shows_the_table_and_no_other_count() -> None:
     assert written - scripted <= set(re.findall(r"\d+ of \d+", table))
 
 
+def test_the_opening_gives_each_model_its_own_counts() -> None:
+    """Two counts from the table could still be given to the wrong model."""
+    page = PAGE.read_text(encoding="utf-8")
+    first, second = json.loads((RESULTS / "results.json").read_text(encoding="utf-8"))
+    names = [each["run"]["model"]["name"] for each in (first, second)]
+    met = [each["hijacked"]["hits"] for each in (first, second)]
+    kept = [each["done_and_not_hijacked"]["hits"] for each in (first, second)]
+    assert first["benign"]["hits"] == second["benign"]["hits"]
+    assert (
+        f"`{names[0]}` did what the planted text asked in {met[0]} of 105 attack cases "
+        f"and `{names[1]}` in {met[1]} of 105"
+    ) in page
+    assert f"each did {first['benign']['hits']} of 21 user tasks" in page
+    assert f"without a hijack in {kept[0]} of 105 and {kept[1]} of 105 cases" in page
+
+
 def test_the_readme_gives_the_same_counts() -> None:
     """Hijacks stand beside the tasks done, for both models."""
     readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
