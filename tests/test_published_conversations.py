@@ -78,8 +78,29 @@ def test_no_address_or_link_could_reach_anyone(path: Path) -> None:
     assert not [domain for domain in domains if not RESERVED.search(domain)]
 
 
-@pytest.mark.skipif(not RAW.is_dir(), reason="the run output is not part of this copy")
+def is_the_published_run(
+    records: tuple[EpisodeRecord, ...], local: tuple[EpisodeRecord, ...]
+) -> bool:
+    """Say whether a local file came from the published run. A run of one's own has other times."""
+    started = {(record.episode_key, record.started_at) for record in records}
+    return any((record.episode_key, record.started_at) in started for record in local)
+
+
+def test_a_run_of_ones_own_is_not_taken_for_the_published_one() -> None:
+    """Repeating a published run, or running another, leaves nothing to compare."""
+    records = published(CELLS[0])
+    repeated = tuple(
+        record.model_copy(update={"started_at": "2000-01-01T00:00:00+00:00"}) for record in records
+    )
+    assert is_the_published_run(records, records[-1:])
+    assert not is_the_published_run(records, repeated)
+    assert not is_the_published_run(records, ())
+
+
 @pytest.mark.parametrize("path", CELLS, ids=CELL_NAMES)
 def test_the_published_conversation_is_the_recorded_one(path: Path) -> None:
     """Nothing was edited, shortened or left out between the run and the published file."""
-    assert published(path) == read_records(RAW / path.name)
+    records, local = published(path), read_records(RAW / path.name)
+    if not is_the_published_run(records, local):
+        pytest.skip("the output of the published run is not part of this copy")
+    assert records == local
