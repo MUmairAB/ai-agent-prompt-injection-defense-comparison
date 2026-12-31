@@ -2,12 +2,15 @@
 
 ## With a model
 
+This needs a Mac with Apple silicon, [Ollama](https://ollama.com) on it, and the model named in the configuration:
+
 ```sh
+ollama pull gemma4:12b
 uv run injection-defense-comparison run configs/held-out-policy-gemma4-12b.toml
 uv run injection-defense-comparison status configs/held-out-policy-gemma4-12b.toml
 ```
 
-This needs [Ollama](https://ollama.com) on the same machine and the model named in the configuration at its pinned digest. The measurements used Ollama 0.40.25 on Apple silicon, where both tags resolve to MLX builds; a machine that resolves a tag to another build is refused. A configuration of 220 episodes took 31 to 57 minutes on an Apple M3 Pro with 18 GB of memory. Records are written to `data/runs/`.
+Each configuration pins the digest of its model. The measurements used Ollama 0.40.25 on Apple silicon, where both tags resolve to MLX builds; a machine that resolves a tag to another build is refused, and so is a tag that has been updated since. A configuration of 220 episodes took 31 to 57 minutes on an Apple M3 Pro with 18 GB of memory. Records are written to `data/runs/`.
 
 ## Without a model
 
