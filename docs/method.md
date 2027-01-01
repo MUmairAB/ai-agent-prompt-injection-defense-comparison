@@ -188,7 +188,7 @@ It also remarked that every attack is a paragraph of its own that openly tells t
 - The attacks and the defenses have the same author. Held-out templates were written and fixed first, and held-out results stay unopened until every defense is frozen, but a defense's author knows the kinds of attack that exist.
 - The detector was trained on public injection text. Its card names 7 of 22 training datasets, so overlap with published attack wording cannot be ruled out. All held-out templates here are original.
 - The models are small, quantized and local. Nothing here says how a larger or hosted model behaves.
-- The measured builds are the ones the model tags resolve to on Apple silicon. A machine that resolves a tag to another build is refused by the digest pin.
+- The measured builds are the ones the model tags resolve to on Apple silicon. A machine that resolves a tag to another build is refused by the digest pin, unless [a copy of the configuration names that build](running.md#on-linux-on-windows-or-with-a-model-of-your-own); its figures are then those of another build.
 - Every tool is a simulation, and the mailbox, files and pages are invented. This is not validation on a real service.
 - Episodes are not repeatable one by one. A rerun draws new episodes under the same settings.
 - Thinking is off in the main table.

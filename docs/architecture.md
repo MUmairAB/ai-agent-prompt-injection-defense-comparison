@@ -141,7 +141,7 @@ The searches and the reading of the email that holds the code are left out here.
 |---|---|
 | replay the demo, rebuild the tables, run the tests | uv and a clone |
 | run the whole pipeline with a stand-in in place of a model | the same |
-| run a configuration with a model | also Ollama and that model at its pinned digest |
+| run a configuration with a model | also Ollama and the model build that the configuration names; [a copy can name yours](running.md#on-linux-on-windows-or-with-a-model-of-your-own) |
 | run `detector` | also the libraries of `uv sync --extra detector`, and the classifier, about 750 MB, checked against SHA-256 values in the code |
 
 There is no hosted service and no key. Downloads come before a run; a run contacts nothing outside the machine. The results site and the dataset are copies made from the published records, and neither is needed to use the program. The site is deployed by a workflow that is started by hand. The package is not on a package index yet.

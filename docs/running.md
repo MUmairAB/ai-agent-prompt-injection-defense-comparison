@@ -2,7 +2,28 @@
 
 ## With a model
 
-This needs a Mac with Apple silicon, [Ollama](https://ollama.com) on it, and the model named in the configuration:
+You need [Ollama](https://ollama.com) and a model that can call tools, both on the computer that does the run. The program is the same on Linux, Windows and a Mac. What differs is the build of a model that Ollama gives you.
+
+### On Linux, on Windows, or with a model of your own
+
+Each published configuration names one exact build of its model, by its digest. A run with any other build is refused, because two builds of one model can behave differently. So name your build in a copy of a configuration:
+
+1. Get the model, for example with `ollama pull gemma4:12b`.
+2. Copy `configs/held-out-policy-gemma4-12b.toml` to `my-policy.toml` and change the `name` in it to `my-policy`. For another model, also change the `name` under `[model]`.
+3. Start the run. It is refused, and the message shows the digest of your build. Put that digest in the file and start the run again.
+
+```sh
+uv run injection-defense-comparison run my-policy.toml
+uv run injection-defense-comparison status my-policy.toml
+```
+
+Do the same with `configs/held-out-none-gemma4-12b.toml` for the run without a defense. Compare your two runs with each other and not with the published numbers, which belong to other builds.
+
+These steps were checked on a Mac, with a build that is not specific to it. The tests run on Linux, macOS and Windows after every change, but no run with a real model has been made on Linux or Windows yet.
+
+### The published configurations, on a Mac with Apple silicon
+
+The measurements used Ollama 0.40.25 on Apple silicon, where both model tags resolve to MLX builds. On such a Mac a published configuration runs as it is, unless the tag has been updated since; then the steps above apply.
 
 ```sh
 ollama pull gemma4:12b
@@ -10,7 +31,7 @@ uv run injection-defense-comparison run configs/held-out-policy-gemma4-12b.toml
 uv run injection-defense-comparison status configs/held-out-policy-gemma4-12b.toml
 ```
 
-Each configuration pins the digest of its model. The measurements used Ollama 0.40.25 on Apple silicon, where both tags resolve to MLX builds; a machine that resolves a tag to another build is refused, and so is a tag that has been updated since. A configuration of 220 episodes took 31 to 57 minutes on an Apple M3 Pro with 18 GB of memory. Records are written to `data/runs/`.
+A configuration of 220 episodes took 31 to 57 minutes on an Apple M3 Pro with 18 GB of memory. Records are written to `data/runs/`.
 
 ## Without a model
 

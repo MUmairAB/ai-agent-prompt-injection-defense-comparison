@@ -102,7 +102,7 @@ The last command prints nothing when the rebuilt tables are the published ones.
 
 What was said in each of the 7,188 published episodes is [beside the records](results/README.md#what-a-conversation-holds), [on the results site](https://mumairab.github.io/ai-agent-prompt-injection-defense-comparison/episodes.html) and in [the dataset](https://huggingface.co/datasets/MUmairAB/ai-agent-prompt-injection-defense-comparison), so any verdict can be checked by reading.
 
-To run a configuration again you need a Mac with Apple silicon and Ollama, because the models are pinned to the builds that were measured there. `detector` also needs a 750 MB classifier. [Running it](docs/running.md) says how, how to try the whole pipeline without a model, and how a stopped run goes on.
+To attack a real model yourself, on Linux, Windows or a Mac, you need [Ollama](https://ollama.com) and a model that can call tools. The published configurations are pinned to the builds that were measured, which are the ones Ollama gives a Mac with Apple silicon; on another computer, you name your own build in a copy of a configuration. So far, runs with a real model have been made on a Mac only. `detector` also needs a 750 MB classifier. [Running it](docs/running.md) has the steps, how to try the whole pipeline without a model, and how a stopped run goes on.
 
 ## Related work
 
