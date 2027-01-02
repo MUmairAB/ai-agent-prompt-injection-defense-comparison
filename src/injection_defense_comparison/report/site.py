@@ -28,6 +28,7 @@ from injection_defense_comparison.suite.loader import Suite
 PAGES = Path(__file__).resolve().parent / "site_pages"
 COPIED = ("style.css", "show.js", "front.js", "episodes.js")
 REPOSITORY = "https://github.com/MUmairAB/ai-agent-prompt-injection-defense-comparison"
+VIDEO = "https://youtu.be/4B3uZ7r16i0"
 SLOT = re.compile(r"\{\{(\w+)\}\}")
 FIXED = "fixed"
 RECORDS, CONVERSATIONS = "records", "conversations"
@@ -365,6 +366,7 @@ def build_site(
     demo = [replay(record, suite, suite_root) for record in recorded]
     values = {
         "repository": REPOSITORY,
+        "video": VIDEO,
         "episodes": f"{sum(len(cell.records) for cell in shown):,}",
         "demo_model": escape(recorded[0].model.name),
         "demo_date": recorded[0].started_at[:10],

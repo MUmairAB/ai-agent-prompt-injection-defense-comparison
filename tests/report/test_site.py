@@ -14,6 +14,7 @@ from injection_defense_comparison.report.site import (
     COPIED,
     FIXED,
     PAGES,
+    VIDEO,
     ShownCell,
     build_site,
     filled,
@@ -136,9 +137,15 @@ def test_the_site_loads_nothing_from_another_place(site: dict[str, str]) -> None
         assert set(loaded) <= set(site)
         assert not re.search(r"<(?:iframe|object|embed|form action)|\son\w+=|style=", page)
         outside = set(re.findall(r'(?:src|href)="(https?://[^/"]+)', page))
-        assert outside <= {"https://github.com", "https://arxiv.org"}
+        assert outside <= {"https://github.com", "https://arxiv.org", "https://youtu.be"}
     code = "".join(site[name] for name in COPIED)
     assert not re.search(r"https?://|@import|url\(|innerHTML|insertAdjacent|eval|fetch\(", code)
+
+
+def test_the_front_page_and_the_readme_open_the_same_video(site: dict[str, str]) -> None:
+    """The address of the demo video stands in the code and, by hand, in the README."""
+    assert f'<a href="{VIDEO}">Watch the demo video</a>' in site["index.html"]
+    assert f"](docs/images/demo-video.png)]({VIDEO})" in (ROOT / "README.md").read_text("utf-8")
 
 
 def test_no_slot_is_left_open(site: dict[str, str]) -> None:

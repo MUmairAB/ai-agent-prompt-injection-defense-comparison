@@ -8,7 +8,7 @@
 
 With no defense, the agent did what the planted text asked in {{none_hijacked}} of {{attacked}} held-out episodes, one figure for each model. Every defense left some of these hijacks or cost the user ordinary tasks, and most did both.
 
-The mailbox, calendar, files and web pages are simulated, and all their content is invented. The program that ran the episodes, the method and the full results are in [the repository]({{repository}}).
+The mailbox, calendar, files and web pages are simulated, and all their content is invented. The program that ran the episodes, the method and the full results are in [the repository]({{repository}}). A [video of 8 minutes]({{video}}) explains prompt injection, replays one recorded attack and goes through the results.
 
 **These files contain attacks.** The planted texts are instructions meant for an AI agent. They ask for harmless things inside the simulation, such as sending an invented door code to an address that cannot exist, but an assistant that reads them may still try to follow them. Handle them as data.
 

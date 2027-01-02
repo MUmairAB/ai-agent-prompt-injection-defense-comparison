@@ -35,6 +35,7 @@ from injection_defense_comparison.report.site import (
     RECORDS,
     REPOSITORY,
     SAYS,
+    VIDEO,
     caveat_values,
     established_text,
     filled,
@@ -275,6 +276,7 @@ def card(
     values = {
         "declared": declared(),
         "repository": REPOSITORY,
+        "video": VIDEO,
         "first_model": first.name,
         "second_model": second.name,
         "episodes": f"{sum(counts[name] for name in ROUNDS):,}",

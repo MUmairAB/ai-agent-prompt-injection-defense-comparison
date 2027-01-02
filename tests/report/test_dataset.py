@@ -25,7 +25,7 @@ from injection_defense_comparison.report.dataset import (
     yaml_lines,
 )
 from injection_defense_comparison.report.dataset_rows import SaidCall, utc_text
-from injection_defense_comparison.report.site import published_cell
+from injection_defense_comparison.report.site import VIDEO, published_cell
 from injection_defense_comparison.suite.adaptive import load_attacks
 from injection_defense_comparison.suite.loader import Suite
 
@@ -351,6 +351,7 @@ def test_the_card_names_every_file_and_leaves_no_slot(files: dict[str, str], row
     assert "{{" not in card
     assert card.count("---\n") >= 2
     assert CANARY in card
+    assert f"]({VIDEO})" in card
     for name, content in rows.items():
         subset, split = (EPISODES, name) if name in ROUNDS else (name, CORPUS_SPLIT)
         assert f"| `{subset}` | `{split}` | {len(content):,} |" in card
