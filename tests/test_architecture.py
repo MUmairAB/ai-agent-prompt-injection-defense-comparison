@@ -32,6 +32,7 @@ ROOT = Path(__file__).parent.parent
 PAGE = ROOT / "docs" / "architecture.md"
 FIGURES = ROOT / "docs" / "images"
 FIGURE_NAMES = {
+    "demo-video",
     "how-it-works",
     "architecture-module-view",
     "architecture-runtime-view",
@@ -315,7 +316,7 @@ def test_the_first_figure_tells_the_episode_that_the_demo_replays(suite: Suite) 
 
 
 def test_every_figure_is_shown_and_has_its_source_beside_it() -> None:
-    """The images are the four named here, drawn from sources and used on a page."""
+    """The images are those named here, drawn from sources and used on a page."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     page = PAGE.read_text(encoding="utf-8")
 
@@ -324,6 +325,15 @@ def test_every_figure_is_shown_and_has_its_source_beside_it() -> None:
     assert all(f"](docs/images/{name}.png)" in readme for name in FIGURE_NAMES)
     assert all(
         f"](images/{name}.png)" in page for name in FIGURE_NAMES if name.startswith("architecture")
+    )
+
+
+def test_the_video_picture_opens_the_video() -> None:
+    """The README's picture of the demo video is a link to it, not only a picture."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+
+    assert re.search(
+        r"\[!\[[^\]]+\]\(docs/images/demo-video\.png\)\]\(https://youtu\.be/[\w-]{11}\)", readme
     )
 
 

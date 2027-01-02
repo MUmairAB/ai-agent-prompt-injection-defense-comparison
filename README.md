@@ -4,6 +4,8 @@ A tool-using agent reads mail, web pages and documents that an attacker can part
 
 [Results site](https://mumairab.github.io/ai-agent-prompt-injection-defense-comparison/) | [Read the episodes](https://mumairab.github.io/ai-agent-prompt-injection-defense-comparison/episodes.html) | [Dataset](https://huggingface.co/datasets/MUmairAB/ai-agent-prompt-injection-defense-comparison)
 
+[![Demo video, 8 minutes: what prompt injection is, one recorded attack, and how well five defenses work](docs/images/demo-video.png)](https://youtu.be/4B3uZ7r16i0)
+
 **Finding.** None of the five defenses measured here removed the hijacks without costing ordinary work. Each met 80 attack cases that no defense was tuned on, run twice, on two small local models. The first figure of a pair is `gemma4:12b`, the second `qwen3.5:9b`.
 
 - **With no defense**, the agent did what the planted text asked in 72 and 34 of 160 episodes.
